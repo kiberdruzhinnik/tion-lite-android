@@ -8,17 +8,21 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,7 +56,6 @@ fun DeviceSettingsScreen(
     onRename: (String, String) -> Unit,
     onRemap: (String, String) -> Unit,
     onRemove: (String) -> Unit,
-    onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -85,15 +88,8 @@ fun DeviceSettingsScreen(
     }
 
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onNavigateBack) { Text("Back") }
-            Text("Device settings", style = MaterialTheme.typography.headlineSmall)
-        }
         LazyColumn(
-            Modifier.fillMaxSize().testTag("device-settings-list"),
+            Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.CenterHorizontally).testTag("device-settings-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (showPermissionHelp) {
@@ -110,19 +106,20 @@ fun DeviceSettingsScreen(
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Bluetooth devices", style = MaterialTheme.typography.titleLarge)
-                        Text("Scan nearby Tion Lite breezers, then test communication before saving a mapping.")
-                        Spacer(Modifier.height(10.dp))
-                        Button(onClick = ::requestScan, enabled = !state.scanning && state.workingIdentifier == null) {
-                            if (state.scanning) {
-                                CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
-                                Text("Scanning…", Modifier.padding(start = 8.dp))
-                            } else {
-                                Text("Scan for breezers")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Nearby devices", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            Button(onClick = ::requestScan, enabled = !state.scanning && state.workingIdentifier == null, modifier = Modifier.heightIn(min = 48.dp)) {
+                                if (state.scanning) {
+                                    CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
+                                    Text("Scanning…", Modifier.padding(start = 8.dp))
+                                } else {
+                                    Text("Scan")
+                                }
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
                         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                         if (state.hasScanned && state.discoveredDevices.isEmpty() && state.errorMessage == null) {
@@ -141,26 +138,33 @@ fun DeviceSettingsScreen(
                 }
             }
 
+            if (state.discoveredDevices.isNotEmpty()) {
+                item {
+                    Text(
+                        "${state.discoveredDevices.size} compatible device${if (state.discoveredDevices.size == 1) "" else "s"} found",
+                        Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                items(state.discoveredDevices, key = { "found-${it.identifier}" }) { found ->
+                    DiscoveredDeviceCard(
+                        device = found,
+                        savedDevices = savedDevices,
+                        selectedSavedIdentifier = selectedSavedIdentifier,
+                        onSelectedSavedIdentifier = { selectedSavedIdentifier = it },
+                        mappingMenuExpanded = mappingMenuExpanded,
+                        onMappingMenuExpandedChange = { mappingMenuExpanded = it },
+                        busy = state.workingIdentifier == found.identifier,
+                        canRemap = selectedSavedIdentifier != null,
+                        onAdd = { name -> onAdd(found.identifier, name) },
+                        onRemap = { selectedSavedIdentifier?.let { onRemap(it, found.identifier) } },
+                    )
+                }
+            }
+
             if (savedDevices.isNotEmpty()) {
                 item {
-                    Text("Saved devices", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
-                }
-                if (savedDevices.size > 0) {
-                    item {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Remap saved device", modifier = Modifier.weight(1f))
-                            BoxedMappingSelector(
-                                savedDevices = savedDevices,
-                                selectedIdentifier = selectedSavedIdentifier,
-                                expanded = mappingMenuExpanded,
-                                onExpandedChange = { mappingMenuExpanded = it },
-                                onSelected = {
-                                    selectedSavedIdentifier = it
-                                    mappingMenuExpanded = false
-                                },
-                            )
-                        }
-                    }
+                    Text("Saved devices", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge)
                 }
                 items(savedDevices, key = { "saved-${it.bluetoothIdentifier}" }) { device ->
                     SavedDeviceCard(
@@ -172,20 +176,6 @@ fun DeviceSettingsScreen(
                 }
             }
 
-            if (state.discoveredDevices.isNotEmpty()) {
-                item {
-                    Text("Discovered Tion Lite devices", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
-                }
-                items(state.discoveredDevices, key = { "found-${it.identifier}" }) { found ->
-                    DiscoveredDeviceCard(
-                        device = found,
-                        busy = state.workingIdentifier == found.identifier,
-                        canRemap = selectedSavedIdentifier != null,
-                        onAdd = { name -> onAdd(found.identifier, name) },
-                        onRemap = { selectedSavedIdentifier?.let { onRemap(it, found.identifier) } },
-                    )
-                }
-            }
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
@@ -193,11 +183,11 @@ fun DeviceSettingsScreen(
 
 @Composable
 private fun PermissionHelpCard(onOpenSettings: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("permission-help")) {
+    SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("permission-help")) {
         Column(Modifier.padding(16.dp)) {
             Text("Bluetooth permission needed", style = MaterialTheme.typography.titleMedium)
             Text("Allow Nearby devices and Location while scanning. Android and EMUI may require both for BLE discovery.")
-            TextButton(onClick = onOpenSettings) { Text("Open app permission settings") }
+            TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open app permission settings") }
         }
     }
 }
@@ -210,7 +200,7 @@ private fun SavedDeviceCard(
     onRemove: () -> Unit,
 ) {
     var name by remember(device.bluetoothIdentifier, device.name) { mutableStateOf(device.name) }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text("${device.name} · Tion Lite", style = MaterialTheme.typography.titleMedium)
             Text(device.bluetoothIdentifier, style = MaterialTheme.typography.bodySmall)
@@ -222,8 +212,8 @@ private fun SavedDeviceCard(
                 modifier = Modifier.fillMaxWidth().testTag("rename-field-${device.bluetoothIdentifier}"),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = { onRename(name) }) { Text("Rename") }
-                TextButton(enabled = !busy, onClick = onRemove) { Text("Remove mapping") }
+                OutlinedButton(enabled = !busy, onClick = { onRename(name) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Rename") }
+                TextButton(enabled = !busy, onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove mapping") }
             }
         }
     }
@@ -232,6 +222,11 @@ private fun SavedDeviceCard(
 @Composable
 private fun DiscoveredDeviceCard(
     device: DiscoveredTionLiteDevice,
+    savedDevices: List<SavedTionLiteDevice>,
+    selectedSavedIdentifier: String?,
+    onSelectedSavedIdentifier: (String) -> Unit,
+    mappingMenuExpanded: Boolean,
+    onMappingMenuExpandedChange: (Boolean) -> Unit,
     busy: Boolean,
     canRemap: Boolean,
     onAdd: (String) -> Unit,
@@ -240,27 +235,51 @@ private fun DiscoveredDeviceCard(
     var name by remember(device.identifier) {
         mutableStateOf(device.displayName.takeIf { it.isNotBlank() && it != "Unknown Tion Lite" } ?: "Tion Lite")
     }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
             Text(device.displayName, style = MaterialTheme.typography.titleMedium)
             Text("${device.identifier} · RSSI ${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Custom name") },
+                label = { Text("Room name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (savedDevices.isNotEmpty()) {
+                Text("Map to saved room", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                BoxedMappingSelector(
+                    savedDevices = savedDevices,
+                    selectedIdentifier = selectedSavedIdentifier,
+                    expanded = mappingMenuExpanded,
+                    onExpandedChange = onMappingMenuExpandedChange,
+                    onSelected = {
+                        onSelectedSavedIdentifier(it)
+                        onMappingMenuExpandedChange(false)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy && name.isNotBlank(), onClick = { onAdd(name) }) {
+                Button(enabled = !busy && name.isNotBlank(), onClick = { onAdd(name) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (busy) "Testing…" else "Test and add")
                 }
                 if (canRemap) {
-                    TextButton(enabled = !busy, onClick = onRemap) { Text("Test and remap") }
+                    TextButton(enabled = !busy, onClick = onRemap, modifier = Modifier.heightIn(min = 48.dp)) { Text("Test and remap") }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
 }
 
 @Composable
@@ -270,9 +289,10 @@ private fun BoxedMappingSelector(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    androidx.compose.foundation.layout.Box {
-        TextButton(onClick = { onExpandedChange(true) }) {
+    androidx.compose.foundation.layout.Box(modifier) {
+        OutlinedButton(onClick = { onExpandedChange(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(savedDevices.firstOrNull { it.bluetoothIdentifier == selectedIdentifier }?.name ?: "Select")
         }
         DropdownMenu(expanded, onDismissRequest = { onExpandedChange(false) }) {
