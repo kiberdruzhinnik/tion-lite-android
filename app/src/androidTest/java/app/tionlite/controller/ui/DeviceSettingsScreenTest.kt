@@ -1,11 +1,23 @@
 package app.tionlite.controller.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
 import app.tionlite.controller.device.SavedTionLiteDevice
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -27,7 +39,7 @@ class DeviceSettingsScreenTest {
 
         compose.onNodeWithText("No compatible Tion Lite devices found. Try scanning again.").assertIsDisplayed()
         compose.onNodeWithText("Android returned no nearby BLE advertisements. Check that Location is enabled in phone settings, close other BLE apps, and scan again.").assertIsDisplayed()
-        compose.onNodeWithText("Scan for breezers").assertIsDisplayed()
+        compose.onNodeWithText("Scan").assertIsDisplayed()
     }
 
     @Test
@@ -70,6 +82,65 @@ class DeviceSettingsScreenTest {
         compose.onNodeWithText("AA:BB:CC:DD:EE:55").assertIsDisplayed()
     }
 
+    @Test
+    fun scanAndSavedDeviceShowIconsWithReadableLabels() {
+        val identifier = "AA:BB:CC:DD:EE:56"
+        show(savedDevices = listOf(SavedTionLiteDevice("Kitchen", identifier)))
+
+        compose.onNodeWithText("Nearby devices").assertIsDisplayed()
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithTag("scan-icon", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Kitchen · Tion Lite").assertIsDisplayed()
+        compose.onNodeWithText(identifier).assertIsDisplayed()
+        compose.onNodeWithTag("saved-device-icon-$identifier").assertIsDisplayed()
+    }
+
+    @Test
+    fun firstSettingsSectionHasTopContentPadding() {
+        show()
+
+        val listTop = compose.onNodeWithTag("device-settings-list").fetchSemanticsNode().boundsInRoot.top
+        val sectionTop = compose.onNodeWithTag("nearby-devices-card").fetchSemanticsNode().boundsInRoot.top
+
+        assertTrue("Settings content should start below the list top", sectionTop > listTop)
+    }
+
+    @Test
+    fun settingsContentStaysReadableAtCompactWidthAndLargeText() {
+        val identifier = "AA:BB:CC:DD:EE:57"
+        val darkTheme = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent {
+            TionLiteTheme(darkTheme = darkTheme.value) {
+                val largeTextDensity = Density(LocalDensity.current.density, fontScale = 1.3f)
+                CompositionLocalProvider(LocalDensity provides largeTextDensity) {
+                    Box(Modifier.width(320.dp).height(640.dp)) {
+                        DeviceSettingsScreen(
+                            savedDevices = listOf(SavedTionLiteDevice("Kitchen", identifier)),
+                            state = DeviceSettingsState(),
+                            onScan = {},
+                            onPermissionDenied = {},
+                            onAdd = { _, _ -> },
+                            onRename = { _, _ -> },
+                            onRemap = { _, _ -> },
+                            onRemove = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText("Nearby devices").assertIsDisplayed()
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithTag("device-settings-list").performScrollToNode(hasText("Kitchen · Tion Lite"))
+        compose.onNodeWithTag("saved-device-icon-$identifier").assertIsDisplayed()
+        compose.onNodeWithText("Kitchen · Tion Lite").assertIsDisplayed()
+        compose.runOnIdle { darkTheme.value = false }
+        compose.onNodeWithText("Nearby devices").assertIsDisplayed()
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithTag("device-settings-list").performScrollToNode(hasText("Kitchen · Tion Lite"))
+        compose.onNodeWithText("Kitchen · Tion Lite").assertIsDisplayed()
+    }
+
     private fun show(
         savedDevices: List<SavedTionLiteDevice> = emptyList(),
         state: DeviceSettingsState = DeviceSettingsState(),
@@ -84,7 +155,6 @@ class DeviceSettingsScreenTest {
                 onRename = { _, _ -> },
                 onRemap = { _, _ -> },
                 onRemove = {},
-                onNavigateBack = {},
             )
         }
     }

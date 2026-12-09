@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,12 +41,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.tionlite.controller.R
 import app.tionlite.controller.device.TionLiteGroupResult
 import app.tionlite.controller.protocol.TionLiteSettingChanges
 import kotlin.math.roundToInt
+
+private val DashboardButtonShape = RoundedCornerShape(8.dp)
 
 @Composable
 fun DashboardScreen(
@@ -65,7 +70,7 @@ fun DashboardScreen(
             Spacer(Modifier.height(8.dp))
             Text("Add a Tion Lite from Settings to get started.")
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenSettings) { Text("Open Settings") }
+            Button(onClick = onOpenSettings, shape = DashboardButtonShape) { Text("Open Settings") }
         }
         return
     }
@@ -112,12 +117,18 @@ private fun GroupControlCard(
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoomTitle("All rooms", Modifier.weight(1f))
-                TextButton(onClick = onRefreshAll, enabled = enabled, modifier = Modifier.height(48.dp)) {
+                OutlinedButton(
+                    onClick = onRefreshAll,
+                    enabled = enabled,
+                    shape = DashboardButtonShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(48.dp).testTag("refresh-all"),
+                ) {
                     Text(if (stateRefreshing(devices)) "Refreshing…" else "Refresh")
                 }
             }
+            HorizontalRule()
             OperationFeedback(devices.mapNotNull { it.action.takeIf { action -> action != DeviceAction.IDLE } }.firstOrNull(), devices.firstNotNullOfOrNull { it.errorMessage })
-            Spacer(Modifier.height(8.dp))
             TemperatureControl(currentTemperature, enabled) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
             Spacer(Modifier.height(8.dp))
             FanSpeedControl(currentFanSpeed, enabled) { onSetAll(TionLiteSettingChanges(fanSpeed = it)) }
@@ -193,10 +204,17 @@ private fun DeviceControlCard(
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoomTitle(device.savedDevice.name, Modifier.weight(1f))
-                TextButton(enabled = enabled, onClick = onRefresh, modifier = Modifier.height(48.dp)) {
+                OutlinedButton(
+                    enabled = enabled,
+                    onClick = onRefresh,
+                    shape = DashboardButtonShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(48.dp).testTag("refresh-${device.savedDevice.bluetoothIdentifier}"),
+                ) {
                     Text(if (device.action == DeviceAction.REFRESHING) "Refreshing…" else "Refresh")
                 }
             }
+            HorizontalRule()
             OperationFeedback(device.action, device.errorMessage)
             when {
                 device.freshness == DeviceFreshness.LOADING -> Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
@@ -241,21 +259,40 @@ private fun TemperatureControl(value: Int, enabled: Boolean, onChange: (Int) -> 
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Temperature", style = MaterialTheme.typography.titleMedium)
-            Text("${draft.toInt()}°", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text("${draft.roundToInt()}°", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = enabled && draft > 0, onClick = { draft -= 1f; onChange(draft.toInt()) }, modifier = Modifier.height(48.dp)) { Text("−") }
+            OutlinedButton(
+                enabled = enabled && draft.roundToInt() > 0,
+                onClick = { draft = (draft.roundToInt() - 1).toFloat(); onChange(draft.toInt()) },
+                shape = DashboardButtonShape,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.size(width = 48.dp, height = 48.dp).testTag("temperature-decrement"),
+            ) { Text("−") }
             Slider(
                 state = sliderState,
-                onValueChange = { draft = it.roundToInt().toFloat() },
-                onValueChangeFinished = { onChange(sliderState.value.roundToInt()) },
+                onValueChange = {
+                    sliderState.value = it
+                    draft = it
+                },
+                onValueChangeFinished = {
+                    val selectedTemperature = draft.roundToInt()
+                    draft = selectedTemperature.toFloat()
+                    onChange(selectedTemperature)
+                },
                 enabled = enabled,
                 thumb = {
                     Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                 },
                 modifier = Modifier.weight(1f).semantics { contentDescription = "Target supply-air temperature" },
             )
-            TextButton(enabled = enabled && draft < 25, onClick = { draft += 1f; onChange(draft.toInt()) }, modifier = Modifier.height(48.dp)) { Text("+") }
+            OutlinedButton(
+                enabled = enabled && draft.roundToInt() < 25,
+                onClick = { draft = (draft.roundToInt() + 1).toFloat(); onChange(draft.toInt()) },
+                shape = DashboardButtonShape,
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.size(width = 48.dp, height = 48.dp).testTag("temperature-increment"),
+            ) { Text("+") }
         }
     }
 }
@@ -267,15 +304,20 @@ private fun FanSpeedControl(value: Int?, enabled: Boolean, onChange: (Int) -> Un
             Text("Fan speed", style = MaterialTheme.typography.titleMedium)
             Text(value?.toString() ?: "—", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
         }
-        for (row in 0..1) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (speed in (row * 3 + 1)..(row * 3 + 3)) {
-                    val selected = speed == value
-                    val buttonModifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = selected }
-                    if (selected) {
-                        Button(onClick = { onChange(speed) }, enabled = enabled, modifier = buttonModifier) { Text(speed.toString()) }
-                    } else {
-                        OutlinedButton(onClick = { onChange(speed) }, enabled = enabled, modifier = buttonModifier) { Text(speed.toString()) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in 0..1) {
+                Row(
+                    Modifier.fillMaxWidth().testTag("fan-speed-row-$row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (speed in (row * 3 + 1)..(row * 3 + 3)) {
+                        val selected = speed == value
+                        val buttonModifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = selected }
+                        if (selected) {
+                            Button(onClick = { onChange(speed) }, enabled = enabled, shape = DashboardButtonShape, modifier = buttonModifier) { Text(speed.toString()) }
+                        } else {
+                            OutlinedButton(onClick = { onChange(speed) }, enabled = enabled, shape = DashboardButtonShape, modifier = buttonModifier) { Text(speed.toString()) }
+                        }
                     }
                 }
             }
@@ -309,17 +351,53 @@ private fun ControlSwitches(
     onHeaterChange: (Boolean) -> Unit,
     onPowerChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ControlSwitch("Heater", heater, enabled, onHeaterChange, Modifier.weight(1f))
-        ControlSwitch("Power", power, enabled, onPowerChange, Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            ControlSwitch("Heater", R.drawable.ic_heater, heater, enabled, onHeaterChange)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            ControlSwitch("Power", R.drawable.ic_power, power, enabled, onPowerChange)
+        }
     }
 }
 
 @Composable
-private fun ControlSwitch(label: String, checked: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun ControlSwitch(
+    label: String,
+    iconRes: Int,
+    checked: Boolean?,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (checked == null) "$label · mixed" else label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked == true, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.semantics { this.selected = checked == true })
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp).testTag("control-icon-$label"),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked == true,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            modifier = Modifier.width(48.dp).semantics {
+                    contentDescription = label
+                    this.selected = checked == true
+                    stateDescription = when (checked) {
+                        null -> "Mixed"
+                        true -> "On"
+                        false -> "Off"
+                    }
+                },
+        )
     }
 }
 

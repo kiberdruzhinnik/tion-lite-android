@@ -1,17 +1,25 @@
 package app.tionlite.controller.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performClick
 import app.tionlite.controller.device.SavedTionLiteDevice
 import app.tionlite.controller.device.TionLiteDeviceResult
 import app.tionlite.controller.device.TionLiteGroupResult
@@ -19,8 +27,11 @@ import app.tionlite.controller.device.TionLiteUnavailable
 import app.tionlite.controller.protocol.TionLiteSettingChanges
 import app.tionlite.controller.protocol.TionLiteStatus
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 
 class DashboardScreenTest {
     @get:Rule val compose = createComposeRule()
@@ -45,6 +56,21 @@ class DashboardScreenTest {
         }
         compose.runOnIdle { }
         assertNotEquals(light, lightBackground.value)
+    }
+
+    @Test
+    fun fanSpeedRowsHaveVisibleVerticalSpacing() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:16")
+        show(
+            TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+            ),
+        )
+
+        val firstRow = compose.onNodeWithTag("fan-speed-row-0").fetchSemanticsNode().boundsInRoot
+        val secondRow = compose.onNodeWithTag("fan-speed-row-1").fetchSemanticsNode().boundsInRoot
+
+        assertTrue("fan-speed rows should have a visible gap", secondRow.top > firstRow.bottom)
     }
 
     @Test
@@ -141,6 +167,131 @@ class DashboardScreenTest {
     }
 
     @Test
+    fun heaterAndPowerControlsShowIconsAndAccessibleLabels() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:17")
+        show(
+            TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+            ),
+        )
+
+        compose.onNodeWithText("Heater").assertIsDisplayed()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+        compose.onNodeWithTag("control-icon-Heater").assertIsDisplayed()
+        compose.onNodeWithTag("control-icon-Power").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Heater").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Power").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeRefreshButtonInvokesGroupCallback() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:18")
+        var refreshedAll = false
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefreshAll = { refreshedAll = true },
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("refresh-all").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(refreshedAll) }
+    }
+
+    @Test
+    fun dashboardControlsStayVisibleAtCompactWidthAndLargeText() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:20")
+        val darkTheme = mutableStateOf(true)
+        compose.setContent {
+            TionLiteTheme(darkTheme = darkTheme.value) {
+                val largeTextDensity = Density(LocalDensity.current.density, fontScale = 1.3f)
+                CompositionLocalProvider(LocalDensity provides largeTextDensity) {
+                    Box(Modifier.width(320.dp).height(640.dp)) {
+                        DashboardScreen(
+                            state = TionLiteDashboardState(
+                                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                            ),
+                            onRefreshAll = {},
+                            onSetAll = {},
+                            onOpenSettings = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("refresh-all").assertIsDisplayed()
+        compose.onNodeWithTag("fan-speed-row-0").assertIsDisplayed()
+        compose.onNodeWithTag("fan-speed-row-1").assertIsDisplayed()
+        compose.onNodeWithText("Heater").assertIsDisplayed()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+        compose.runOnIdle { darkTheme.value = false }
+        compose.onNodeWithTag("refresh-all").assertIsDisplayed()
+        compose.onNodeWithTag("fan-speed-row-1").assertIsDisplayed()
+        compose.onNodeWithText("Heater").assertIsDisplayed()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+    }
+
+    @Test
+    fun deviceControlsStayReachableAtCompactWidthAndLargeText() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:21")
+        val darkTheme = mutableStateOf(true)
+        compose.setContent {
+            TionLiteTheme(darkTheme = darkTheme.value) {
+                val largeTextDensity = Density(LocalDensity.current.density, fontScale = 1.3f)
+                CompositionLocalProvider(LocalDensity provides largeTextDensity) {
+                    Box(Modifier.width(320.dp).height(640.dp)) {
+                        DevicesScreen(
+                            state = TionLiteDashboardState(
+                                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                            ),
+                            onRefresh = {},
+                            onSet = { _, _ -> },
+                            onOpenSettings = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("refresh-${device.bluetoothIdentifier}").assertIsDisplayed()
+        compose.onNodeWithTag("fan-speed-row-0").assertIsDisplayed()
+        compose.onNodeWithTag("fan-speed-row-1").assertIsDisplayed()
+        compose.onNodeWithTag("devices-list").performScrollToNode(hasText("Heater"))
+        compose.onNodeWithText("Heater").assertIsDisplayed()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+        compose.runOnIdle { darkTheme.value = false }
+        compose.onNodeWithTag("devices-list").performScrollToNode(hasText("Heater"))
+        compose.onNodeWithText("Heater").assertIsDisplayed()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+    }
+
+    @Test
+    fun deviceRefreshButtonInvokesDeviceCallback() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:19")
+        var refreshedIdentifier: String? = null
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefresh = { refreshedIdentifier = it },
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("refresh-${device.bluetoothIdentifier}").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(refreshedIdentifier == device.bluetoothIdentifier) }
+    }
+
+    @Test
     fun dashboardShowsVerifiedTelemetryWithAccurateLabels() {
         val device = SavedTionLiteDevice("Verified", "AA:BB:CC:DD:EE:13")
         show(
@@ -210,8 +361,6 @@ class DashboardScreenTest {
         TionLiteTheme {
             DashboardScreen(
                 state = state,
-                onRefresh = {},
-                onSet = { _, _ -> },
                 onRefreshAll = {},
                 onSetAll = {},
                 onOpenSettings = {},
