@@ -18,7 +18,9 @@ On EMUI, allow installation from the file manager or browser used to open the AP
 
 ## Release signing
 
-Keep the release keystore and passwords outside version control. Create a private keystore on the release machine and back it up securely. Configure a release signing config locally in `app/build.gradle.kts` using environment variables or untracked Gradle properties; do not commit the keystore, passwords, or signing properties. Use the same signing key for every future upgrade because Android only accepts an in-place update when the signing identity matches.
+Keep the release keystore and passwords outside version control. Create a private keystore on the release machine and back it up securely. `app/build.gradle.kts` reads `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` from the environment when signing a release. Do not commit the keystore or passwords. Use the same signing key for every future upgrade because Android only accepts an in-place update when the signing identity matches.
+
+The `Release APK` GitHub Actions workflow builds and verifies a signed APK when changes are pushed to `main`, or when manually run on `main`. It reads `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` from repository Actions secrets. It decodes the keystore under the runner's temporary directory and uploads `app-release.apk` as a 30-day workflow artifact. Download it from the completed run's **Artifacts** section.
 
 For a manually signed release APK, build the unsigned release artifact, then sign and verify it with the Android SDK Build Tools `apksigner`:
 
