@@ -1,6 +1,6 @@
 # Security scanning
 
-GitHub Actions runs Semgrep SAST/secrets checks and Trivy dependency, misconfiguration, and secret checks on pushes, pull requests, and manual dispatches. Scanner images and the checkout action are pinned to immutable digests/commits in `.github/workflows/security.yml`.
+GitHub Actions runs Semgrep SAST/secrets checks and Trivy dependency, misconfiguration, and secret checks only on pull requests. Scanner images and the checkout action are pinned to immutable digests/commits in `.github/workflows/security.yml`.
 
 Trivy scans the Gradle dependency lockfile. When changing dependencies, refresh and commit the locks with:
 
