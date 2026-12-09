@@ -1,0 +1,47 @@
+# Gradle and Kotlin build output/cache
+.gradle/
+.kotlin/
+**/build/
+**/out/
+.gradletasknamecache
+gradle-app.setting
+
+# Android SDK and IDE-local files
+local.properties
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Android build artifacts and diagnostics
+*.apk
+*.aab
+*.ap_
+*.hprof
+captures/
+lint/
+lint-results*.html
+lint-results*.xml
+lint-results*.txt
+
+# Native build intermediates
+.externalNativeBuild/
+.cxx/
+
+# Local environment and signing secrets
+.env
+.env.*
+!.env.example
+secrets.properties
+keystore.properties
+signing.properties
+*signing*.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Logs
+*.log

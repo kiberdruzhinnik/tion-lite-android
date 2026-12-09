@@ -1,0 +1,284 @@
+package app.tionlite.controller.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import app.tionlite.controller.ble.BlePermissionPolicy
+import app.tionlite.controller.ble.DiscoveredTionLiteDevice
+import app.tionlite.controller.device.SavedTionLiteDevice
+
+@Composable
+fun DeviceSettingsScreen(
+    savedDevices: List<SavedTionLiteDevice>,
+    state: DeviceSettingsState,
+    onScan: () -> Unit,
+    onPermissionDenied: () -> Unit,
+    onAdd: (String, String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onRemap: (String, String) -> Unit,
+    onRemove: (String) -> Unit,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var showPermissionHelp by remember { mutableStateOf(state.permissionDenied) }
+    LaunchedEffect(state.permissionDenied) { showPermissionHelp = state.permissionDenied }
+    var selectedSavedIdentifier by remember(savedDevices) {
+        mutableStateOf(savedDevices.firstOrNull()?.bluetoothIdentifier)
+    }
+    var mappingMenuExpanded by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) {
+            showPermissionHelp = false
+            onScan()
+        } else {
+            showPermissionHelp = true
+            onPermissionDenied()
+        }
+    }
+
+    fun requestScan() {
+        val required = BlePermissionPolicy.scanPermissions(Build.VERSION.SDK_INT)
+        val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            showPermissionHelp = false
+            onScan()
+        } else {
+            permissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onNavigateBack) { Text("Back") }
+            Text("Device settings", style = MaterialTheme.typography.headlineSmall)
+        }
+        LazyColumn(
+            Modifier.fillMaxSize().testTag("device-settings-list"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (showPermissionHelp) {
+                item {
+                    PermissionHelpCard(
+                        onOpenSettings = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+            item {
+                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Bluetooth devices", style = MaterialTheme.typography.titleLarge)
+                        Text("Scan nearby Tion Lite breezers, then test communication before saving a mapping.")
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = ::requestScan, enabled = !state.scanning && state.workingIdentifier == null) {
+                            if (state.scanning) {
+                                CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
+                                Text("Scanning…", Modifier.padding(start = 8.dp))
+                            } else {
+                                Text("Scan for breezers")
+                            }
+                        }
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                        if (state.hasScanned && state.discoveredDevices.isEmpty() && state.errorMessage == null) {
+                            Text("No compatible Tion Lite devices found. Try scanning again.", Modifier.testTag("no-scan-results"))
+                            if (state.nearbyBluetoothDevices.isEmpty()) {
+                                Text("Android returned no nearby BLE advertisements. Check that Location is enabled in phone settings, close other BLE apps, and scan again.")
+                            } else {
+                                Spacer(Modifier.height(8.dp))
+                                Text("Other nearby devices reported by Android", style = MaterialTheme.typography.titleSmall)
+                                state.nearbyBluetoothDevices.take(12).forEach { nearby ->
+                                    Text("${nearby.displayName} · ${nearby.identifier} · RSSI ${nearby.rssi} dBm", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (savedDevices.isNotEmpty()) {
+                item {
+                    Text("Saved devices", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+                }
+                if (savedDevices.size > 0) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Remap saved device", modifier = Modifier.weight(1f))
+                            BoxedMappingSelector(
+                                savedDevices = savedDevices,
+                                selectedIdentifier = selectedSavedIdentifier,
+                                expanded = mappingMenuExpanded,
+                                onExpandedChange = { mappingMenuExpanded = it },
+                                onSelected = {
+                                    selectedSavedIdentifier = it
+                                    mappingMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                items(savedDevices, key = { "saved-${it.bluetoothIdentifier}" }) { device ->
+                    SavedDeviceCard(
+                        device = device,
+                        busy = state.workingIdentifier == device.bluetoothIdentifier,
+                        onRename = { onRename(device.bluetoothIdentifier, it) },
+                        onRemove = { onRemove(device.bluetoothIdentifier) },
+                    )
+                }
+            }
+
+            if (state.discoveredDevices.isNotEmpty()) {
+                item {
+                    Text("Discovered Tion Lite devices", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
+                }
+                items(state.discoveredDevices, key = { "found-${it.identifier}" }) { found ->
+                    DiscoveredDeviceCard(
+                        device = found,
+                        busy = state.workingIdentifier == found.identifier,
+                        canRemap = selectedSavedIdentifier != null,
+                        onAdd = { name -> onAdd(found.identifier, name) },
+                        onRemap = { selectedSavedIdentifier?.let { onRemap(it, found.identifier) } },
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun PermissionHelpCard(onOpenSettings: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("permission-help")) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Bluetooth permission needed", style = MaterialTheme.typography.titleMedium)
+            Text("Allow Nearby devices and Location while scanning. Android and EMUI may require both for BLE discovery.")
+            TextButton(onClick = onOpenSettings) { Text("Open app permission settings") }
+        }
+    }
+}
+
+@Composable
+private fun SavedDeviceCard(
+    device: SavedTionLiteDevice,
+    busy: Boolean,
+    onRename: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var name by remember(device.bluetoothIdentifier, device.name) { mutableStateOf(device.name) }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text("${device.name} · Tion Lite", style = MaterialTheme.typography.titleMedium)
+            Text(device.bluetoothIdentifier, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Device name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("rename-field-${device.bluetoothIdentifier}"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = !busy, onClick = { onRename(name) }) { Text("Rename") }
+                TextButton(enabled = !busy, onClick = onRemove) { Text("Remove mapping") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoveredDeviceCard(
+    device: DiscoveredTionLiteDevice,
+    busy: Boolean,
+    canRemap: Boolean,
+    onAdd: (String) -> Unit,
+    onRemap: () -> Unit,
+) {
+    var name by remember(device.identifier) {
+        mutableStateOf(device.displayName.takeIf { it.isNotBlank() && it != "Unknown Tion Lite" } ?: "Tion Lite")
+    }
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(device.displayName, style = MaterialTheme.typography.titleMedium)
+            Text("${device.identifier} · RSSI ${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Custom name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy && name.isNotBlank(), onClick = { onAdd(name) }) {
+                    Text(if (busy) "Testing…" else "Test and add")
+                }
+                if (canRemap) {
+                    TextButton(enabled = !busy, onClick = onRemap) { Text("Test and remap") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxedMappingSelector(
+    savedDevices: List<SavedTionLiteDevice>,
+    selectedIdentifier: String?,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelected: (String) -> Unit,
+) {
+    androidx.compose.foundation.layout.Box {
+        TextButton(onClick = { onExpandedChange(true) }) {
+            Text(savedDevices.firstOrNull { it.bluetoothIdentifier == selectedIdentifier }?.name ?: "Select")
+        }
+        DropdownMenu(expanded, onDismissRequest = { onExpandedChange(false) }) {
+            savedDevices.forEach { device ->
+                DropdownMenuItem(text = { Text(device.name) }, onClick = { onSelected(device.bluetoothIdentifier) })
+            }
+        }
+    }
+}
