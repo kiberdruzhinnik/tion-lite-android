@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -26,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,10 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.tionlite.controller.ble.BlePermissionPolicy
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
 import app.tionlite.controller.device.SavedTionLiteDevice
+
+private val SettingsButtonShape = RoundedCornerShape(8.dp)
+private val SettingsButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 fun DeviceSettingsScreen(
@@ -91,6 +101,7 @@ fun DeviceSettingsScreen(
         LazyColumn(
             Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.CenterHorizontally).testTag("device-settings-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
         ) {
             if (showPermissionHelp) {
                 item {
@@ -106,20 +117,35 @@ fun DeviceSettingsScreen(
                 }
             }
             item {
-                SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("nearby-devices-card")) {
                     Column(Modifier.padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Nearby devices", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            Button(onClick = ::requestScan, enabled = !state.scanning && state.workingIdentifier == null, modifier = Modifier.heightIn(min = 48.dp)) {
-                                if (state.scanning) {
-                                    CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
-                                    Text("Scanning…", Modifier.padding(start = 8.dp))
-                                } else {
-                                    Text("Scan")
+                            Button(
+                                onClick = ::requestScan,
+                                enabled = !state.scanning && state.workingIdentifier == null,
+                                shape = SettingsButtonShape,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("scan-button"),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                                    if (state.scanning) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(
+                                            painter = painterResource(app.tionlite.controller.R.drawable.ic_bluetooth),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp).testTag("scan-icon"),
+                                        )
+                                    }
+                                    Text(if (state.scanning) "Scanning…" else "Scan")
                                 }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        val showScanFeedback = state.errorMessage != null ||
+                            state.message != null ||
+                            (state.hasScanned && state.discoveredDevices.isEmpty())
+                        if (showScanFeedback) Spacer(Modifier.height(10.dp))
                         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                         if (state.hasScanned && state.discoveredDevices.isEmpty() && state.errorMessage == null) {
@@ -187,7 +213,12 @@ private fun PermissionHelpCard(onOpenSettings: () -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Text("Bluetooth permission needed", style = MaterialTheme.typography.titleMedium)
             Text("Allow Nearby devices and Location while scanning. Android and EMUI may require both for BLE discovery.")
-            TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("Open app permission settings") }
+            TextButton(
+                onClick = onOpenSettings,
+                shape = SettingsButtonShape,
+                contentPadding = SettingsButtonPadding,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text("Open app permission settings") }
         }
     }
 }
@@ -202,8 +233,21 @@ private fun SavedDeviceCard(
     var name by remember(device.bluetoothIdentifier, device.name) { mutableStateOf(device.name) }
     SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text("${device.name} · Tion Lite", style = MaterialTheme.typography.titleMedium)
-            Text(device.bluetoothIdentifier, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${device.name} · Tion Lite", style = MaterialTheme.typography.titleMedium)
+                    Text(device.bluetoothIdentifier, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(
+                    painter = painterResource(app.tionlite.controller.R.drawable.ic_airflow),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                        .testTag("saved-device-icon-${device.bluetoothIdentifier}")
+                        .semantics { contentDescription = "${device.name} device" },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -211,9 +255,22 @@ private fun SavedDeviceCard(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("rename-field-${device.bluetoothIdentifier}"),
             )
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = { onRename(name) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Rename") }
-                TextButton(enabled = !busy, onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text("Remove mapping") }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { onRename(name) },
+                    shape = SettingsButtonShape,
+                    contentPadding = SettingsButtonPadding,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Rename") }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = onRemove,
+                    shape = SettingsButtonShape,
+                    contentPadding = SettingsButtonPadding,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Remove mapping") }
             }
         }
     }
@@ -239,6 +296,7 @@ private fun DiscoveredDeviceCard(
         Column(Modifier.padding(16.dp)) {
             Text(device.displayName, style = MaterialTheme.typography.titleMedium)
             Text("${device.identifier} · RSSI ${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -247,7 +305,7 @@ private fun DiscoveredDeviceCard(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (savedDevices.isNotEmpty()) {
-                Text("Map to saved room", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
+                Text("Map to saved room", Modifier.padding(top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge)
                 BoxedMappingSelector(
                     savedDevices = savedDevices,
                     selectedIdentifier = selectedSavedIdentifier,
@@ -260,12 +318,25 @@ private fun DiscoveredDeviceCard(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !busy && name.isNotBlank(), onClick = { onAdd(name) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Button(
+                    enabled = !busy && name.isNotBlank(),
+                    onClick = { onAdd(name) },
+                    shape = SettingsButtonShape,
+                    contentPadding = SettingsButtonPadding,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(if (busy) "Testing…" else "Test and add")
                 }
                 if (canRemap) {
-                    TextButton(enabled = !busy, onClick = onRemap, modifier = Modifier.heightIn(min = 48.dp)) { Text("Test and remap") }
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = onRemap,
+                        shape = SettingsButtonShape,
+                        contentPadding = SettingsButtonPadding,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("remap-room-button"),
+                    ) { Text("Remap room") }
                 }
             }
         }
@@ -292,7 +363,12 @@ private fun BoxedMappingSelector(
     modifier: Modifier = Modifier,
 ) {
     androidx.compose.foundation.layout.Box(modifier) {
-        OutlinedButton(onClick = { onExpandedChange(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+        OutlinedButton(
+            onClick = { onExpandedChange(true) },
+            shape = SettingsButtonShape,
+            contentPadding = SettingsButtonPadding,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
             Text(savedDevices.firstOrNull { it.bluetoothIdentifier == selectedIdentifier }?.name ?: "Select")
         }
         DropdownMenu(expanded, onDismissRequest = { onExpandedChange(false) }) {
