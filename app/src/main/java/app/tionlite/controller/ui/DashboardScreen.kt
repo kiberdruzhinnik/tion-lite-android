@@ -102,9 +102,10 @@ private fun GroupControlCard(
     result: TionLiteGroupResult?,
 ) {
     val statuses = devices.mapNotNull { it.confirmedStatus }
-    val currentTemperature = statuses.map { it.targetSupplyAirTemperatureC }.average().takeIf { statuses.isNotEmpty() }?.toInt() ?: 20
+    val hasAllStatuses = statuses.size == devices.size
+    val currentTemperature = statuses.map { it.targetSupplyAirTemperatureC }.average().takeIf { hasAllStatuses }?.toInt()
     val fanSpeeds = statuses.map { it.fanSpeed }.distinct()
-    val currentFanSpeed = fanSpeeds.singleOrNull()?.coerceIn(1, 6)?.takeIf { statuses.size == devices.size }
+    val currentFanSpeed = fanSpeeds.singleOrNull()?.coerceIn(1, 6)?.takeIf { hasAllStatuses }
     val heater = if (statuses.isEmpty()) false else statuses.map { it.heaterEnabled }.distinct().singleOrNull()?.takeIf { statuses.size == devices.size }
     val power = if (statuses.isEmpty()) false else statuses.map { it.power }.distinct().singleOrNull()?.takeIf { statuses.size == devices.size }
     val cardModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("group-controls")
@@ -129,9 +130,9 @@ private fun GroupControlCard(
             }
             HorizontalRule()
             OperationFeedback(devices.mapNotNull { it.action.takeIf { action -> action != DeviceAction.IDLE } }.firstOrNull(), devices.firstNotNullOfOrNull { it.errorMessage })
-            TemperatureControl(currentTemperature, enabled) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
+            TemperatureControl(currentTemperature, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
             Spacer(Modifier.height(8.dp))
-            FanSpeedControl(currentFanSpeed, enabled) { onSetAll(TionLiteSettingChanges(fanSpeed = it)) }
+            FanSpeedControl(currentFanSpeed, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(fanSpeed = it)) }
             HorizontalRule()
             ControlSwitches(
                 heater = heater,
@@ -163,9 +164,9 @@ fun DevicesScreen(
         Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("No devices saved", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
-            Text("Add a Tion Lite from Settings to manage its controls here.")
+            Text("Add a Tion Lite from Settings to get started.")
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenSettings) { Text("Open Settings") }
+            Button(onClick = onOpenSettings, shape = DashboardButtonShape) { Text("Open Settings") }
         }
         return
     }
@@ -194,8 +195,12 @@ private fun DeviceControlCard(
 ) {
     val status = device.confirmedStatus
     val enabled = device.action == DeviceAction.IDLE
-    val cardTemperature = status?.targetSupplyAirTemperatureC ?: 20
-    val fanSpeed = status?.fanSpeed?.coerceIn(1, 6) ?: 1
+    val cardTemperature = status?.targetSupplyAirTemperatureC
+    val fanSpeed = status?.fanSpeed?.coerceIn(1, 6)
+    val hasFeedback = device.action != DeviceAction.IDLE ||
+        !device.errorMessage.isNullOrBlank() ||
+        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.STALE, DeviceFreshness.UNAVAILABLE) ||
+        status == null
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("device-${device.savedDevice.bluetoothIdentifier}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -215,13 +220,6 @@ private fun DeviceControlCard(
                 }
             }
             HorizontalRule()
-            OperationFeedback(device.action, device.errorMessage)
-            when {
-                device.freshness == DeviceFreshness.LOADING -> Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
-                device.freshness == DeviceFreshness.UNAVAILABLE -> Text("Device unavailable. Refresh to try again.", style = MaterialTheme.typography.bodySmall)
-                device.freshness == DeviceFreshness.STALE -> Text("Showing last confirmed state", style = MaterialTheme.typography.bodySmall)
-                status == null -> Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
-            }
             TemperatureControl(cardTemperature, enabled && status != null) {
                 onSet(TionLiteSettingChanges(targetSupplyAirTemperatureC = it))
             }
@@ -234,7 +232,18 @@ private fun DeviceControlCard(
                 enabled = enabled && status != null,
                 onHeaterChange = { onSet(TionLiteSettingChanges(heaterEnabled = it)) },
                 onPowerChange = { onSet(TionLiteSettingChanges(power = it)) },
+                modifier = Modifier.testTag("device-controls-footer-${device.savedDevice.bluetoothIdentifier}"),
             )
+            if (hasFeedback) HorizontalRule()
+            Column(Modifier.testTag("device-feedback-${device.savedDevice.bluetoothIdentifier}")) {
+                OperationFeedback(device.action, device.errorMessage)
+                when {
+                    device.freshness == DeviceFreshness.LOADING -> Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
+                    device.freshness == DeviceFreshness.UNAVAILABLE -> Text("Device unavailable. Refresh to try again.", style = MaterialTheme.typography.bodySmall)
+                    device.freshness == DeviceFreshness.STALE -> Text("Showing last confirmed state", style = MaterialTheme.typography.bodySmall)
+                    status == null -> Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
@@ -253,19 +262,27 @@ private fun OperationFeedback(action: DeviceAction?, errorMessage: String?) {
 
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-private fun TemperatureControl(value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
-    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(0, 25).toFloat()) }
-    val sliderState = remember(value) { SliderState(value = value.coerceIn(0, 25).toFloat(), steps = 0, trackRange = 0f..25f) }
+private fun TemperatureControl(value: Int?, enabled: Boolean, onChange: (Int) -> Unit) {
+    val sliderValue = value?.coerceIn(0, 25) ?: 20
+    var draft by remember(value) { mutableFloatStateOf(sliderValue.toFloat()) }
+    val sliderState = remember(value) { SliderState(value = sliderValue.toFloat(), steps = 0, trackRange = 0f..25f) }
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Temperature", style = MaterialTheme.typography.titleMedium)
-            Text("${draft.roundToInt()}°", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text(
+                value?.let { "${draft.roundToInt()}°" } ?: "–",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("temperature-value"),
+            )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 enabled = enabled && draft.roundToInt() > 0,
                 onClick = { draft = (draft.roundToInt() - 1).toFloat(); onChange(draft.toInt()) },
                 shape = DashboardButtonShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.size(width = 48.dp, height = 48.dp).testTag("temperature-decrement"),
             ) { Text("−") }
@@ -284,12 +301,13 @@ private fun TemperatureControl(value: Int, enabled: Boolean, onChange: (Int) -> 
                 thumb = {
                     Box(Modifier.size(20.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
                 },
-                modifier = Modifier.weight(1f).semantics { contentDescription = "Target supply-air temperature" },
+                modifier = Modifier.weight(1f).semantics { contentDescription = "Target supply-air temperature" }.testTag("temperature-slider"),
             )
             OutlinedButton(
                 enabled = enabled && draft.roundToInt() < 25,
                 onClick = { draft = (draft.roundToInt() + 1).toFloat(); onChange(draft.toInt()) },
                 shape = DashboardButtonShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.size(width = 48.dp, height = 48.dp).testTag("temperature-increment"),
             ) { Text("+") }
@@ -302,7 +320,7 @@ private fun FanSpeedControl(value: Int?, enabled: Boolean, onChange: (Int) -> Un
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Fan speed", style = MaterialTheme.typography.titleMedium)
-            Text(value?.toString() ?: "—", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(value?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("fan-speed-value"))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in 0..1) {
@@ -312,7 +330,7 @@ private fun FanSpeedControl(value: Int?, enabled: Boolean, onChange: (Int) -> Un
                 ) {
                     for (speed in (row * 3 + 1)..(row * 3 + 3)) {
                         val selected = speed == value
-                        val buttonModifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = selected }
+                        val buttonModifier = Modifier.weight(1f).height(48.dp).semantics { this.selected = selected }.testTag("fan-speed-$speed")
                         if (selected) {
                             Button(onClick = { onChange(speed) }, enabled = enabled, shape = DashboardButtonShape, modifier = buttonModifier) { Text(speed.toString()) }
                         } else {
@@ -350,8 +368,9 @@ private fun ControlSwitches(
     enabled: Boolean,
     onHeaterChange: (Boolean) -> Unit,
     onPowerChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             ControlSwitch("Heater", R.drawable.ic_heater, heater, enabled, onHeaterChange)
         }
