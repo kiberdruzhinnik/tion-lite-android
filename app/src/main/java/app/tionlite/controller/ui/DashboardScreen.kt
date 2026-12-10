@@ -29,6 +29,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,18 +77,25 @@ fun DashboardScreen(
     }
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("dashboard-list"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        PullToRefreshBox(
+            isRefreshing = state.groupOperationRunning,
+            onRefresh = { if (!state.groupOperationRunning) onRefreshAll() },
+            enabled = !state.groupOperationRunning,
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("dashboard-pull-refresh"),
         ) {
-            item {
-                GroupControlCard(
-                    devices = state.devices,
-                    enabled = !state.groupOperationRunning,
-                    onRefreshAll = onRefreshAll,
-                    onSetAll = onSetAll,
-                    result = state.groupResult,
-                )
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("dashboard-list"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+            ) {
+                item {
+                    GroupControlCard(
+                        devices = state.devices,
+                        enabled = !state.groupOperationRunning,
+                        onRefreshAll = onRefreshAll,
+                        onSetAll = onSetAll,
+                        result = state.groupResult,
+                    )
+                }
             }
         }
     }
@@ -166,6 +174,7 @@ fun DevicesScreen(
     onRefresh: (String) -> Unit,
     onSet: (String, TionLiteSettingChanges) -> Unit,
     onOpenSettings: () -> Unit,
+    onRefreshAll: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (state.devices.isEmpty()) {
@@ -179,17 +188,24 @@ fun DevicesScreen(
         return
     }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("devices-list"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        PullToRefreshBox(
+            isRefreshing = state.groupOperationRunning,
+            onRefresh = { if (!state.groupOperationRunning) onRefreshAll() },
+            enabled = !state.groupOperationRunning,
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("devices-pull-refresh"),
         ) {
-            items(state.devices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
-                DeviceControlCard(
-                    device = device,
-                    onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
-                    onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
-                )
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("devices-list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+            ) {
+                items(state.devices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
+                    DeviceControlCard(
+                        device = device,
+                        onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
+                        onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
+                    )
+                }
             }
         }
     }
@@ -328,7 +344,6 @@ private fun FanSpeedControl(value: Int?, enabled: Boolean, onChange: (Int) -> Un
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Fan speed", style = MaterialTheme.typography.titleMedium)
-            Text(value?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("fan-speed-value"))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in 0..1) {

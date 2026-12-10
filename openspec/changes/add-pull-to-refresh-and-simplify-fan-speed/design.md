@@ -1,0 +1,35 @@
+# Design
+
+## Context
+
+Home and Devices are Compose destinations backed by `LazyColumn`; Home already exposes a group refresh callback, and the ViewModel already implements sequential `refreshAll()`. Settings also uses a `LazyColumn`, with a screen-local permission check before calling the ViewModel scan action. See proposal.md for motivation and the capability deltas for required behavior.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Add a consistent pull gesture to each destination while retaining current explicit action buttons.
+- Reuse existing refresh, scan, permission, and feedback paths.
+- Keep the selected fan-speed button as the sole current-speed indicator.
+
+**Non-Goals:**
+
+- Change BLE protocol operations, sequencing, device persistence, or scan duration.
+- Add a new refresh or scanning dependency.
+
+## Decisions
+
+- Use the public Material 3 `PullToRefreshBox` around each existing scrollable content region, with the default themed indicator. The resolved Material 3 1.5.0 API provides `enabled` and `threshold` parameters; no dependency or opt-in change is needed. This keeps the gesture tied to each destination's scroll position and preserves list behavior. A custom nested-scroll implementation was considered but would duplicate gesture and indicator handling.
+- Wire both Home and Devices pull callbacks to the existing group refresh action. Drive the Material refresh indicator from the real group-operation state so it remains visible until the refresh completes. Devices keeps its per-card refresh buttons; the pull gesture is a separate all-devices action.
+- Route Settings pull through the same `requestScan` permission gate used by the Scan button. This preserves permission prompts and ensures the pull gesture cannot bypass platform requirements. Set the Material gesture's `enabled` state false while `state.scanning` is true, preventing another scan from starting before the current scan finishes; drive its indicator from that same scan state.
+- Remove the text value from the shared fan-speed control and retain selection semantics on the chosen speed button. Unknown status is conveyed by having no selected button; no numeric placeholder is needed beside the label.
+
+## Risks / Trade-offs
+
+- [Pull gestures can be less discoverable than buttons] → Keep the existing explicit Refresh and Scan buttons.
+- [A scan may be requested while another non-scan Bluetooth operation is active] → Reuse the existing operation gate and scan failure/progress feedback; the gesture itself is suppressed during a scan, as required.
+- [An incorrectly wired refresh state could hide or strand the indicator] → Derive indicator visibility from the existing operation state and cover completion and failure in UI tests.
+
+## Migration Plan
+
+No data migration is required. The behavior can be rolled back with the screen changes; existing manual refresh and scan actions remain available.

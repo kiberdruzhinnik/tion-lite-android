@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,8 +99,15 @@ fun DeviceSettingsScreen(
     }
 
     Column(modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.CenterHorizontally).testTag("device-settings-list"),
+        PullToRefreshBox(
+            isRefreshing = state.scanning,
+            onRefresh = { if (!state.scanning) requestScan() },
+            enabled = !state.scanning,
+            modifier = Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth()
+                .align(Alignment.CenterHorizontally).testTag("settings-pull-refresh"),
+        ) {
+            LazyColumn(
+            Modifier.fillMaxSize().testTag("device-settings-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
@@ -204,6 +212,7 @@ fun DeviceSettingsScreen(
 
             item { Spacer(Modifier.height(12.dp)) }
         }
+        }
     }
 }
 
@@ -294,7 +303,11 @@ private fun DiscoveredDeviceCard(
     }
     SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(device.displayName, style = MaterialTheme.typography.titleMedium)
+            Text(
+                device.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag("discovered-device-name-${device.identifier}"),
+            )
             Text("${device.identifier} · RSSI ${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(

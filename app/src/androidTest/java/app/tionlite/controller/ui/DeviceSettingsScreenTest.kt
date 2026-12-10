@@ -1,11 +1,14 @@
 package app.tionlite.controller.ui
 
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -13,6 +16,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
 import app.tionlite.controller.device.SavedTionLiteDevice
 import androidx.compose.ui.unit.dp
@@ -66,7 +71,7 @@ class DeviceSettingsScreenTest {
         )
 
         compose.onNodeWithText("Tion Lite status communication test failed").assertIsDisplayed()
-        compose.onNodeWithText("BR Lite").assertIsDisplayed()
+        compose.onNodeWithTag("discovered-device-name-AA:BB:CC:DD:EE:55").assertIsDisplayed()
         compose.onNodeWithText("Test and add").assertIsDisplayed()
     }
 
@@ -93,6 +98,43 @@ class DeviceSettingsScreenTest {
         compose.onNodeWithText("Kitchen · Tion Lite").assertIsDisplayed()
         compose.onNodeWithText(identifier).assertIsDisplayed()
         compose.onNodeWithTag("saved-device-icon-$identifier").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsPullToRefreshStartsScanWithGrantedPermissions() {
+        var scanCount = 0
+        compose.setContent {
+            val appContext = LocalContext.current
+            val grantedContext = object : ContextWrapper(appContext) {
+                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
+                MaterialTheme {
+                    DeviceSettingsScreen(
+                        savedDevices = emptyList(),
+                        state = DeviceSettingsState(),
+                        onScan = { scanCount++ },
+                        onPermissionDenied = {},
+                        onAdd = { _, _ -> },
+                        onRename = { _, _ -> },
+                        onRemap = { _, _ -> },
+                        onRemove = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("settings-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Settings pull should start a scan", scanCount == 1) }
+    }
+
+    @Test
+    fun settingsPullToRefreshIsIgnoredWhileScanIsRunning() {
+        var scanCount = 0
+        show(state = DeviceSettingsState(scanning = true), onScan = { scanCount++ })
+
+        compose.onNodeWithTag("settings-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("An active scan must not be restarted", scanCount == 0) }
     }
 
     @Test
@@ -144,12 +186,13 @@ class DeviceSettingsScreenTest {
     private fun show(
         savedDevices: List<SavedTionLiteDevice> = emptyList(),
         state: DeviceSettingsState = DeviceSettingsState(),
+        onScan: () -> Unit = {},
     ) = compose.setContent {
         MaterialTheme {
             DeviceSettingsScreen(
                 savedDevices = savedDevices,
                 state = state,
-                onScan = {},
+                onScan = onScan,
                 onPermissionDenied = {},
                 onAdd = { _, _ -> },
                 onRename = { _, _ -> },

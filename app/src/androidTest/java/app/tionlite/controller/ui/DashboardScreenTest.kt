@@ -14,17 +14,22 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.tionlite.controller.device.SavedTionLiteDevice
 import app.tionlite.controller.device.TionLiteDeviceResult
 import app.tionlite.controller.device.TionLiteGroupResult
@@ -97,11 +102,12 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("–")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-decrement").assertIsNotEnabled()
         compose.onNodeWithTag("temperature-increment").assertIsNotEnabled()
         compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
         compose.onNodeWithTag("fan-speed-4").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsNotSelected()
 
         compose.runOnIdle {
             dashboardState.value = TionLiteDashboardState(
@@ -113,9 +119,10 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-increment").assertIsEnabled()
         compose.onNodeWithTag("fan-speed-4").assertIsEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
     }
 
     @Test
@@ -133,9 +140,10 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("–")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
         compose.onNodeWithTag("fan-speed-1").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-1").assertIsNotSelected()
         listOf("temperature-decrement", "temperature-increment").forEach { tag ->
             val button = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsNotEnabled()
             val bounds = button.fetchSemanticsNode().boundsInRoot
@@ -321,6 +329,68 @@ class DashboardScreenTest {
     }
 
     @Test
+    fun homePullToRefreshInvokesGroupCallback() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:58")
+        var refreshCount = 0
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefreshAll = { refreshCount++ },
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("dashboard-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Home pull should refresh all devices", refreshCount == 1) }
+    }
+
+    @Test
+    fun devicesPullToRefreshInvokesGroupCallbackAndRetainsIndividualRefresh() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:59")
+        var refreshCount = 0
+        var refreshedIdentifier: String? = null
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefresh = { refreshedIdentifier = it },
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                    onRefreshAll = { refreshCount++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("devices-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Devices pull should refresh all devices", refreshCount == 1) }
+        compose.onNodeWithTag("refresh-${device.bluetoothIdentifier}").performClick()
+        compose.runOnIdle { assertTrue(refreshedIdentifier == device.bluetoothIdentifier) }
+    }
+
+    @Test
+    fun dashboardPullToRefreshIsDisabledDuringGroupOperation() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:60")
+        var refreshCount = 0
+        show(
+            TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.STALE, DeviceAction.REFRESHING)),
+                groupOperationRunning = true,
+            ),
+            onRefreshAll = { refreshCount++ },
+        )
+
+        compose.onNodeWithTag("dashboard-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("An active group operation must not be restarted", refreshCount == 0) }
+    }
+
+    @Test
     fun dashboardControlsStayVisibleAtCompactWidthAndLargeText() {
         val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:20")
         val darkTheme = mutableStateOf(true)
@@ -426,7 +496,8 @@ class DashboardScreenTest {
 
         compose.onNodeWithContentDescription("Target supply-air temperature").assertIsDisplayed()
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
         compose.onAllNodesWithText("Device response field 7 (meaning unverified)").assertCountEquals(0)
     }
 
@@ -449,7 +520,8 @@ class DashboardScreenTest {
 
         compose.onNodeWithText("Applying setting…").assertIsDisplayed()
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
         compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
     }
 
@@ -548,11 +620,11 @@ class DashboardScreenTest {
         assertTrue("Home group feedback should follow the Heater and Power controls", feedbackTop >= footerBottom)
     }
 
-    private fun show(state: TionLiteDashboardState) = compose.setContent {
+    private fun show(state: TionLiteDashboardState, onRefreshAll: () -> Unit = {}) = compose.setContent {
         TionLiteTheme {
             DashboardScreen(
                 state = state,
-                onRefreshAll = {},
+                onRefreshAll = onRefreshAll,
                 onSetAll = {},
                 onOpenSettings = {},
             )
