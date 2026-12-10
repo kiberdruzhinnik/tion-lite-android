@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,8 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import app.tionlite.controller.ble.BlePermissionPolicy
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
@@ -161,17 +164,30 @@ fun DeviceSettingsScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("scan-button"),
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                                    if (buttonScanInProgress) {
-                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(
-                                            painter = painterResource(app.tionlite.controller.R.drawable.ic_bluetooth),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp).testTag("scan-icon"),
-                                        )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                                    ) {
+                                        Box(Modifier.size(18.dp))
+                                        Text("Scanning…")
                                     }
-                                    Text(if (buttonScanInProgress) "Scanning…" else "Scan")
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (buttonScanInProgress) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(18.dp).testTag("scan-progress-indicator"),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(app.tionlite.controller.R.drawable.ic_bluetooth),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp).testTag("scan-icon"),
+                                            )
+                                        }
+                                        Text(if (state.scanning) "Scanning…" else "Scan", Modifier.testTag("scan-label"))
+                                    }
                                 }
                             }
                         }

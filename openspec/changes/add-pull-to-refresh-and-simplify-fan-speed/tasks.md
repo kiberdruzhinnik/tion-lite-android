@@ -11,7 +11,7 @@
 - [x] 2.1 Add Material 3 `PullToRefreshBox` to Settings with the default indicator driven by scan state and scanning disabled while a scan is active; route the gesture through the existing permission-aware scan callback and verify granted permissions start a scan while missing permissions launch the existing permission request flow.
 - [x] 2.2 Suppress Settings pull-to-refresh while a scan is active and verify no second scan starts until the current scan finishes.
 - [x] 2.3 Update Settings UI tests for pull-triggered scanning, permission handling, and the active-scan case; verify the Settings instrumentation tests pass.
-- [ ] 2.4 Keep Settings scan progress on its initiating control and add UI tests proving pull-started scans do not animate the Scan button, while button-started scans do not animate pull-to-refresh; verify both source-specific states and completion reset.
+- [x] 2.4 Keep the Settings Scan button the same size in idle and scanning states; show “Scanning…” with the Bluetooth icon for pull-started scans and inline progress for button-started scans; add UI tests for source-specific indicators, equal button size, and completion reset.
 
 ## 3. Integration verification
 
