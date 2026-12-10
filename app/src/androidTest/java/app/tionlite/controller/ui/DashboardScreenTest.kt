@@ -14,23 +14,29 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.tionlite.controller.device.SavedTionLiteDevice
 import app.tionlite.controller.device.TionLiteDeviceResult
 import app.tionlite.controller.device.TionLiteGroupResult
 import app.tionlite.controller.device.TionLiteUnavailable
 import app.tionlite.controller.protocol.TionLiteSettingChanges
 import app.tionlite.controller.protocol.TionLiteStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -97,11 +103,12 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("–")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-decrement").assertIsNotEnabled()
         compose.onNodeWithTag("temperature-increment").assertIsNotEnabled()
         compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
         compose.onNodeWithTag("fan-speed-4").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsNotSelected()
 
         compose.runOnIdle {
             dashboardState.value = TionLiteDashboardState(
@@ -113,9 +120,10 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-increment").assertIsEnabled()
         compose.onNodeWithTag("fan-speed-4").assertIsEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
     }
 
     @Test
@@ -133,9 +141,10 @@ class DashboardScreenTest {
         }
 
         compose.onNodeWithTag("temperature-value").assertTextEquals("–")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
         compose.onNodeWithTag("fan-speed-1").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-1").assertIsNotSelected()
         listOf("temperature-decrement", "temperature-increment").forEach { tag ->
             val button = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsNotEnabled()
             val bounds = button.fetchSemanticsNode().boundsInRoot
@@ -243,7 +252,7 @@ class DashboardScreenTest {
         )
 
         compose.onNodeWithText("Stale").assertIsDisplayed()
-        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
+        compose.onNodeWithText("Showing last confirmed state").assertDoesNotExist()
         compose.onNodeWithText("No response").assertIsDisplayed()
     }
 
@@ -318,6 +327,159 @@ class DashboardScreenTest {
         }
         compose.onNodeWithTag("refresh-all").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(refreshedAll) }
+    }
+
+    @Test
+    fun homeAndDevicesCardTitlesUseTheSameTypographySize() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:68")
+        val showDeviceCard = mutableStateOf(false)
+        compose.setContent {
+            TionLiteTheme {
+                if (showDeviceCard.value) {
+                    DevicesScreen(
+                        state = TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+                        onRefresh = {},
+                        onSet = { _, _ -> },
+                        onOpenSettings = {},
+                    )
+                } else {
+                    DashboardScreen(
+                        state = TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+                        onRefreshAll = {},
+                        onSetAll = {},
+                        onOpenSettings = {},
+                    )
+                }
+            }
+        }
+
+        val homeTitleBounds = compose.onNodeWithTag("room-title-text").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { showDeviceCard.value = true }
+        val devicesTitleBounds = compose.onNodeWithTag("room-title-text").fetchSemanticsNode().boundsInRoot
+
+        assertEquals("Home and Devices card titles should use the same text size", homeTitleBounds.height, devicesTitleBounds.height, 0f)
+    }
+
+    @Test
+    fun homeRefreshButtonKeepsWidthWhileRefreshing() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:69")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = dashboardState.value,
+                    onRefreshAll = {},
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val idleWidth = compose.onNodeWithTag("refresh-all").fetchSemanticsNode().boundsInRoot.width
+        compose.runOnIdle {
+            dashboardState.value = dashboardState.value.copy(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.LOADING, DeviceAction.REFRESHING)),
+                groupOperationRunning = true,
+            )
+        }
+        compose.onNodeWithText("Refreshing…").assertIsDisplayed()
+        val refreshingWidth = compose.onNodeWithTag("refresh-all").fetchSemanticsNode().boundsInRoot.width
+
+        assertEquals("Home refresh button width should not change while refreshing", idleWidth, refreshingWidth, 0f)
+    }
+
+    @Test
+    fun devicesRefreshButtonKeepsWidthWhileRefreshing() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:70")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = dashboardState.value,
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val buttonTag = "refresh-${device.bluetoothIdentifier}"
+        val idleWidth = compose.onNodeWithTag(buttonTag).fetchSemanticsNode().boundsInRoot.width
+        compose.runOnIdle {
+            dashboardState.value = dashboardState.value.copy(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.LOADING, DeviceAction.REFRESHING)),
+            )
+        }
+        compose.onNodeWithText("Refreshing…").assertIsDisplayed()
+        val refreshingWidth = compose.onNodeWithTag(buttonTag).fetchSemanticsNode().boundsInRoot.width
+
+        assertEquals("Devices refresh button width should not change while refreshing", idleWidth, refreshingWidth, 0f)
+    }
+
+    @Test
+    fun homePullToRefreshInvokesGroupCallback() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:58")
+        var refreshCount = 0
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefreshAll = { refreshCount++ },
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("dashboard-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Home pull should refresh all devices", refreshCount == 1) }
+    }
+
+    @Test
+    fun devicesPullToRefreshInvokesGroupCallbackAndRetainsIndividualRefresh() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:59")
+        var refreshCount = 0
+        var refreshedIdentifier: String? = null
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = TionLiteDashboardState(
+                        devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+                    ),
+                    onRefresh = { refreshedIdentifier = it },
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                    onRefreshAll = { refreshCount++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("devices-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Devices pull should refresh all devices", refreshCount == 1) }
+        compose.onNodeWithTag("refresh-${device.bluetoothIdentifier}").performClick()
+        compose.runOnIdle { assertTrue(refreshedIdentifier == device.bluetoothIdentifier) }
+    }
+
+    @Test
+    fun dashboardPullToRefreshIsDisabledDuringGroupOperation() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:60")
+        var refreshCount = 0
+        show(
+            TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.STALE, DeviceAction.REFRESHING)),
+                groupOperationRunning = true,
+            ),
+            onRefreshAll = { refreshCount++ },
+        )
+
+        compose.onNodeWithTag("dashboard-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("An active group operation must not be restarted", refreshCount == 0) }
     }
 
     @Test
@@ -426,7 +588,8 @@ class DashboardScreenTest {
 
         compose.onNodeWithContentDescription("Target supply-air temperature").assertIsDisplayed()
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
         compose.onAllNodesWithText("Device response field 7 (meaning unverified)").assertCountEquals(0)
     }
 
@@ -448,9 +611,10 @@ class DashboardScreenTest {
         )
 
         compose.onNodeWithText("Applying setting…").assertIsDisplayed()
+        compose.onNodeWithText("Showing last confirmed state").assertDoesNotExist()
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
-        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
-        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
+        compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
+        compose.onNodeWithTag("fan-speed-4").assertIsSelected()
     }
 
     @Test
@@ -483,6 +647,43 @@ class DashboardScreenTest {
         compose.onNodeWithText("Bedroom: busy").assertIsDisplayed()
         compose.onAllNodesWithText("Bedroom: busy").assertCountEquals(1)
         assertGroupFeedbackFollowsControls()
+    }
+
+    @Test
+    fun homeGroupSummaryUsesDevicesFeedbackTextSize() {
+        val device = SavedTionLiteDevice("Kitchen", "AA:BB:CC:DD:EE:71")
+        val showDevices = mutableStateOf(false)
+        val homeState = TionLiteDashboardState(
+            devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+            groupResult = TionLiteGroupResult(
+                "Refresh all",
+                listOf(TionLiteDeviceResult(device, sampleStatus())),
+            ),
+        )
+        val devicesState = TionLiteDashboardState(
+            devices = listOf(
+                DeviceDashboardState(
+                    device,
+                    sampleStatus(),
+                    DeviceFreshness.STALE,
+                    action = DeviceAction.APPLYING,
+                ),
+            ),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                if (showDevices.value) {
+                    DevicesScreen(devicesState, onRefresh = {}, onSet = { _, _ -> }, onOpenSettings = {})
+                } else {
+                    DashboardScreen(homeState, onRefreshAll = {}, onSetAll = {}, onOpenSettings = {})
+                }
+            }
+        }
+
+        val homeSummaryHeight = compose.onNodeWithTag("group-result-summary").fetchSemanticsNode().boundsInRoot.height
+        compose.runOnIdle { showDevices.value = true }
+        val deviceFeedbackHeight = compose.onNodeWithText("Applying setting…").fetchSemanticsNode().boundsInRoot.height
+        assertEquals("Home summary should match the Devices feedback font size", deviceFeedbackHeight, homeSummaryHeight, 0f)
     }
 
     @Test
@@ -548,11 +749,11 @@ class DashboardScreenTest {
         assertTrue("Home group feedback should follow the Heater and Power controls", feedbackTop >= footerBottom)
     }
 
-    private fun show(state: TionLiteDashboardState) = compose.setContent {
+    private fun show(state: TionLiteDashboardState, onRefreshAll: () -> Unit = {}) = compose.setContent {
         TionLiteTheme {
             DashboardScreen(
                 state = state,
-                onRefreshAll = {},
+                onRefreshAll = onRefreshAll,
                 onSetAll = {},
                 onOpenSettings = {},
             )

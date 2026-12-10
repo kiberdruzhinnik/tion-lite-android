@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                                 onRefresh = { id -> withConnectPermission { viewModel.refreshDevice(id) } },
                                 onSet = { id, changes -> withConnectPermission { viewModel.setDevice(id, changes) } },
                                 onOpenSettings = openSettings,
+                                onRefreshAll = { withConnectPermission { viewModel.refreshAll() } },
                             )
                         },
                         settingsContent = { SettingsContent(state, viewModel) },

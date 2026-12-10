@@ -29,6 +29,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -36,8 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -76,18 +79,25 @@ fun DashboardScreen(
     }
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("dashboard-list"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        PullToRefreshBox(
+            isRefreshing = state.groupOperationRunning,
+            onRefresh = { if (!state.groupOperationRunning) onRefreshAll() },
+            enabled = !state.groupOperationRunning,
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("dashboard-pull-refresh"),
         ) {
-            item {
-                GroupControlCard(
-                    devices = state.devices,
-                    enabled = !state.groupOperationRunning,
-                    onRefreshAll = onRefreshAll,
-                    onSetAll = onSetAll,
-                    result = state.groupResult,
-                )
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("dashboard-list"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+            ) {
+                item {
+                    GroupControlCard(
+                        devices = state.devices,
+                        enabled = !state.groupOperationRunning,
+                        onRefreshAll = onRefreshAll,
+                        onSetAll = onSetAll,
+                        result = state.groupResult,
+                    )
+                }
             }
         }
     }
@@ -119,18 +129,13 @@ private fun GroupControlCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoomTitle("All rooms", Modifier.weight(1f))
-                OutlinedButton(
-                    onClick = onRefreshAll,
-                    enabled = enabled,
-                    shape = DashboardButtonShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.height(48.dp).testTag("refresh-all"),
-                ) {
-                    Text(if (stateRefreshing(devices)) "Refreshing…" else "Refresh")
-                }
-            }
+            DashboardCardHeader(
+                title = "All rooms",
+                refreshing = stateRefreshing(devices),
+                enabled = enabled,
+                onRefresh = onRefreshAll,
+                refreshButtonTag = "refresh-all",
+            )
             HorizontalRule()
             TemperatureControl(currentTemperature, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
             Spacer(Modifier.height(8.dp))
@@ -149,7 +154,11 @@ private fun GroupControlCard(
                 Column(Modifier.testTag("group-feedback")) {
                     OperationFeedback(activeAction, standaloneError)
                     result?.let {
-                        Text("${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("group-result-summary"),
+                        )
                         it.devices.filterNot { outcome -> outcome.succeeded }.forEach { failure ->
                             Text("${failure.device.name}: ${failure.failure?.message ?: "Failed"}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
@@ -166,6 +175,7 @@ fun DevicesScreen(
     onRefresh: (String) -> Unit,
     onSet: (String, TionLiteSettingChanges) -> Unit,
     onOpenSettings: () -> Unit,
+    onRefreshAll: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (state.devices.isEmpty()) {
@@ -179,17 +189,24 @@ fun DevicesScreen(
         return
     }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("devices-list"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+        PullToRefreshBox(
+            isRefreshing = state.groupOperationRunning,
+            onRefresh = { if (!state.groupOperationRunning) onRefreshAll() },
+            enabled = !state.groupOperationRunning,
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("devices-pull-refresh"),
         ) {
-            items(state.devices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
-                DeviceControlCard(
-                    device = device,
-                    onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
-                    onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
-                )
+            LazyColumn(
+                Modifier.fillMaxSize().testTag("devices-list"),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp),
+            ) {
+                items(state.devices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
+                    DeviceControlCard(
+                        device = device,
+                        onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
+                        onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
+                    )
+                }
             }
         }
     }
@@ -207,7 +224,7 @@ private fun DeviceControlCard(
     val fanSpeed = status?.fanSpeed?.coerceIn(1, 6)
     val hasFeedback = device.action != DeviceAction.IDLE ||
         !device.errorMessage.isNullOrBlank() ||
-        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.STALE, DeviceFreshness.UNAVAILABLE) ||
+        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.UNAVAILABLE) ||
         status == null
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("device-${device.savedDevice.bluetoothIdentifier}"),
@@ -215,18 +232,13 @@ private fun DeviceControlCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoomTitle(device.savedDevice.name, Modifier.weight(1f))
-                OutlinedButton(
-                    enabled = enabled,
-                    onClick = onRefresh,
-                    shape = DashboardButtonShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.height(48.dp).testTag("refresh-${device.savedDevice.bluetoothIdentifier}"),
-                ) {
-                    Text(if (device.action == DeviceAction.REFRESHING) "Refreshing…" else "Refresh")
-                }
-            }
+            DashboardCardHeader(
+                title = device.savedDevice.name,
+                refreshing = device.action == DeviceAction.REFRESHING,
+                enabled = enabled,
+                onRefresh = onRefresh,
+                refreshButtonTag = "refresh-${device.savedDevice.bluetoothIdentifier}",
+            )
             HorizontalRule()
             TemperatureControl(cardTemperature, enabled && status != null) {
                 onSet(TionLiteSettingChanges(targetSupplyAirTemperatureC = it))
@@ -248,10 +260,49 @@ private fun DeviceControlCard(
                 when {
                     device.freshness == DeviceFreshness.LOADING -> Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
                     device.freshness == DeviceFreshness.UNAVAILABLE -> Text("Device unavailable. Refresh to try again.", style = MaterialTheme.typography.bodySmall)
-                    device.freshness == DeviceFreshness.STALE -> Text("Showing last confirmed state", style = MaterialTheme.typography.bodySmall)
                     status == null -> Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DashboardCardHeader(
+    title: String,
+    refreshing: Boolean,
+    enabled: Boolean,
+    onRefresh: () -> Unit,
+    refreshButtonTag: String,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RoomTitle(title, Modifier.weight(1f))
+        DashboardRefreshButton(
+            refreshing = refreshing,
+            enabled = enabled,
+            onClick = onRefresh,
+            modifier = Modifier.testTag(refreshButtonTag),
+        )
+    }
+}
+
+@Composable
+private fun DashboardRefreshButton(
+    refreshing: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        enabled = enabled,
+        onClick = onClick,
+        shape = DashboardButtonShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.height(48.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("Refreshing…", Modifier.alpha(0f).clearAndSetSemantics {})
+            Text(if (refreshing) "Refreshing…" else "Refresh")
         }
     }
 }
@@ -328,7 +379,6 @@ private fun FanSpeedControl(value: Int?, enabled: Boolean, onChange: (Int) -> Un
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Fan speed", style = MaterialTheme.typography.titleMedium)
-            Text(value?.toString() ?: "–", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("fan-speed-value"))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in 0..1) {
@@ -365,7 +415,12 @@ private fun RoomTitle(title: String, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(24.dp),
             )
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("room-title-text"),
+        )
     }
 }
 

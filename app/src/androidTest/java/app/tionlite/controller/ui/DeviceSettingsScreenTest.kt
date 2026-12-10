@@ -1,11 +1,15 @@
 package app.tionlite.controller.ui
 
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -13,10 +17,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
 import app.tionlite.controller.device.SavedTionLiteDevice
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,7 +74,7 @@ class DeviceSettingsScreenTest {
         )
 
         compose.onNodeWithText("Tion Lite status communication test failed").assertIsDisplayed()
-        compose.onNodeWithText("BR Lite").assertIsDisplayed()
+        compose.onNodeWithTag("discovered-device-name-AA:BB:CC:DD:EE:55").assertIsDisplayed()
         compose.onNodeWithText("Test and add").assertIsDisplayed()
     }
 
@@ -93,6 +101,96 @@ class DeviceSettingsScreenTest {
         compose.onNodeWithText("Kitchen · Tion Lite").assertIsDisplayed()
         compose.onNodeWithText(identifier).assertIsDisplayed()
         compose.onNodeWithTag("saved-device-icon-$identifier").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsPullToRefreshStartsScanWithGrantedPermissions() {
+        val settingsState = mutableStateOf(DeviceSettingsState())
+        compose.setContent {
+            val appContext = LocalContext.current
+            val grantedContext = object : ContextWrapper(appContext) {
+                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
+                MaterialTheme {
+                    DeviceSettingsScreen(
+                        savedDevices = emptyList(),
+                        state = settingsState.value,
+                        onScan = { settingsState.value = settingsState.value.copy(scanning = true) },
+                        onPermissionDenied = {},
+                        onAdd = { _, _ -> },
+                        onRename = { _, _ -> },
+                        onRemap = { _, _ -> },
+                        onRemove = {},
+                    )
+                }
+            }
+        }
+
+        val idleButtonBounds = compose.onNodeWithTag("scan-button").fetchSemanticsNode().boundsInRoot
+
+        compose.onNodeWithTag("settings-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("Settings pull should start a scan", settingsState.value.scanning) }
+        compose.onNodeWithText("Scanning…").assertIsDisplayed()
+        compose.onNodeWithTag("scan-icon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("scan-progress-indicator").assertDoesNotExist()
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertIsDisplayed()
+        val pullScanningButtonBounds = compose.onNodeWithTag("scan-button").fetchSemanticsNode().boundsInRoot
+        assertEquals("Pull scanning button width should remain stable", idleButtonBounds.width, pullScanningButtonBounds.width, 0f)
+        assertEquals("Pull scanning button height should remain stable", idleButtonBounds.height, pullScanningButtonBounds.height, 0f)
+
+        compose.runOnIdle { settingsState.value = settingsState.value.copy(scanning = false) }
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun scanButtonDoesNotAnimatePullToRefreshIndicator() {
+        val settingsState = mutableStateOf(DeviceSettingsState())
+        compose.setContent {
+            val appContext = LocalContext.current
+            val grantedContext = object : ContextWrapper(appContext) {
+                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
+                MaterialTheme {
+                    DeviceSettingsScreen(
+                        savedDevices = emptyList(),
+                        state = settingsState.value,
+                        onScan = { settingsState.value = settingsState.value.copy(scanning = true) },
+                        onPermissionDenied = {},
+                        onAdd = { _, _ -> },
+                        onRename = { _, _ -> },
+                        onRemap = { _, _ -> },
+                        onRemove = {},
+                    )
+                }
+            }
+        }
+
+        val idleButtonBounds = compose.onNodeWithTag("scan-button").fetchSemanticsNode().boundsInRoot
+
+        compose.onNodeWithTag("scan-button").performClick()
+        compose.runOnIdle { assertTrue("Tapping Scan should start a scan", settingsState.value.scanning) }
+        compose.onNodeWithText("Scanning…").assertIsDisplayed()
+        compose.onNodeWithTag("scan-progress-indicator").assertIsDisplayed()
+        compose.onNodeWithTag("scan-icon").assertDoesNotExist()
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertDoesNotExist()
+        val buttonScanningBounds = compose.onNodeWithTag("scan-button").fetchSemanticsNode().boundsInRoot
+        assertEquals("Button scanning width should remain stable", idleButtonBounds.width, buttonScanningBounds.width, 0f)
+        assertEquals("Button scanning height should remain stable", idleButtonBounds.height, buttonScanningBounds.height, 0f)
+
+        compose.runOnIdle { settingsState.value = settingsState.value.copy(scanning = false) }
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithText("Scanning…").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsPullToRefreshIsIgnoredWhileScanIsRunning() {
+        var scanCount = 0
+        show(state = DeviceSettingsState(scanning = true), onScan = { scanCount++ })
+
+        compose.onNodeWithTag("settings-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertTrue("An active scan must not be restarted", scanCount == 0) }
     }
 
     @Test
@@ -144,12 +242,13 @@ class DeviceSettingsScreenTest {
     private fun show(
         savedDevices: List<SavedTionLiteDevice> = emptyList(),
         state: DeviceSettingsState = DeviceSettingsState(),
+        onScan: () -> Unit = {},
     ) = compose.setContent {
         MaterialTheme {
             DeviceSettingsScreen(
                 savedDevices = savedDevices,
                 state = state,
-                onScan = {},
+                onScan = onScan,
                 onPermissionDenied = {},
                 onAdd = { _, _ -> },
                 onRename = { _, _ -> },

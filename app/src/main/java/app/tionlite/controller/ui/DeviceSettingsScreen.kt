@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,19 +36,24 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import app.tionlite.controller.ble.BlePermissionPolicy
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
@@ -75,18 +81,26 @@ fun DeviceSettingsScreen(
         mutableStateOf(savedDevices.firstOrNull()?.bluetoothIdentifier)
     }
     var mappingMenuExpanded by remember { mutableStateOf(false) }
+    var pullRefreshScanRequested by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullToRefreshState()
+
+    LaunchedEffect(state.scanning) {
+        if (!state.scanning) pullRefreshScanRequested = false
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) {
             showPermissionHelp = false
             onScan()
         } else {
+            pullRefreshScanRequested = false
             showPermissionHelp = true
             onPermissionDenied()
         }
     }
 
-    fun requestScan() {
+    fun requestScan(fromPullToRefresh: Boolean = false) {
+        if (fromPullToRefresh) pullRefreshScanRequested = true
         val required = BlePermissionPolicy.scanPermissions(Build.VERSION.SDK_INT)
         val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
@@ -98,8 +112,29 @@ fun DeviceSettingsScreen(
     }
 
     Column(modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.CenterHorizontally).testTag("device-settings-list"),
+        PullToRefreshBox(
+            isRefreshing = state.scanning && pullRefreshScanRequested,
+            onRefresh = { if (!state.scanning) requestScan(fromPullToRefresh = true) },
+            state = pullRefreshState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.scanning && pullRefreshScanRequested,
+                    modifier = Modifier.align(Alignment.TopCenter).then(
+                        if (state.scanning && pullRefreshScanRequested) {
+                            Modifier.testTag("settings-pull-refresh-indicator")
+                        } else {
+                            Modifier
+                        },
+                    ),
+                )
+            },
+            enabled = !state.scanning,
+            modifier = Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth()
+                .align(Alignment.CenterHorizontally).testTag("settings-pull-refresh"),
+        ) {
+            LazyColumn(
+            Modifier.fillMaxSize().testTag("device-settings-list"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
@@ -121,24 +156,38 @@ fun DeviceSettingsScreen(
                     Column(Modifier.padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Nearby devices", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            val buttonScanInProgress = state.scanning && !pullRefreshScanRequested
                             Button(
-                                onClick = ::requestScan,
+                                onClick = { requestScan() },
                                 enabled = !state.scanning && state.workingIdentifier == null,
                                 shape = SettingsButtonShape,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("scan-button"),
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                                    if (state.scanning) {
-                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Icon(
-                                            painter = painterResource(app.tionlite.controller.R.drawable.ic_bluetooth),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp).testTag("scan-icon"),
-                                        )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                                    ) {
+                                        Box(Modifier.size(18.dp))
+                                        Text("Scanning…")
                                     }
-                                    Text(if (state.scanning) "Scanning…" else "Scan")
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (buttonScanInProgress) {
+                                            CircularProgressIndicator(
+                                                Modifier.size(18.dp).testTag("scan-progress-indicator"),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Icon(
+                                                painter = painterResource(app.tionlite.controller.R.drawable.ic_bluetooth),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp).testTag("scan-icon"),
+                                            )
+                                        }
+                                        Text(if (state.scanning) "Scanning…" else "Scan", Modifier.testTag("scan-label"))
+                                    }
                                 }
                             }
                         }
@@ -203,6 +252,7 @@ fun DeviceSettingsScreen(
             }
 
             item { Spacer(Modifier.height(12.dp)) }
+        }
         }
     }
 }
@@ -294,7 +344,11 @@ private fun DiscoveredDeviceCard(
     }
     SectionCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(device.displayName, style = MaterialTheme.typography.titleMedium)
+            Text(
+                device.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag("discovered-device-name-${device.identifier}"),
+            )
             Text("${device.identifier} · RSSI ${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
