@@ -459,7 +459,15 @@ class DashboardScreenTest {
         val second = SavedTionLiteDevice("Bedroom", "AA:BB:CC:DD:EE:04")
         show(
             TionLiteDashboardState(
-                devices = listOf(DeviceDashboardState(first), DeviceDashboardState(second)),
+                devices = listOf(
+                    DeviceDashboardState(first, sampleStatus(), DeviceFreshness.FRESH),
+                    DeviceDashboardState(
+                        second,
+                        sampleStatus(),
+                        DeviceFreshness.STALE,
+                        errorMessage = "busy",
+                    ),
+                ),
                 groupResult = TionLiteGroupResult(
                     "Refresh all",
                     listOf(
@@ -473,6 +481,71 @@ class DashboardScreenTest {
         compose.onNodeWithTag("dashboard-list").performScrollToNode(hasText("Refresh all: 1 succeeded, 1 failed"))
         compose.onNodeWithText("Refresh all: 1 succeeded, 1 failed").assertIsDisplayed()
         compose.onNodeWithText("Bedroom: busy").assertIsDisplayed()
+        compose.onAllNodesWithText("Bedroom: busy").assertCountEquals(1)
+        assertGroupFeedbackFollowsControls()
+    }
+
+    @Test
+    fun homeGroupProgressAndErrorsFollowControlsAndHideEmptyFooter() {
+        val device = SavedTionLiteDevice("Living room", "AA:BB:CC:DD:EE:05")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(
+                groupOperationRunning = true,
+                devices = listOf(
+                    DeviceDashboardState(
+                        device,
+                        sampleStatus(),
+                        DeviceFreshness.STALE,
+                        action = DeviceAction.REFRESHING,
+                    ),
+                ),
+            ),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = dashboardState.value,
+                    onRefreshAll = {},
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Refreshing device state…").assertIsDisplayed()
+        compose.onNodeWithTag("group-feedback-divider").assertIsDisplayed()
+        assertGroupFeedbackFollowsControls()
+
+        compose.runOnIdle {
+            dashboardState.value = TionLiteDashboardState(
+                devices = listOf(
+                    DeviceDashboardState(
+                        device,
+                        sampleStatus(),
+                        DeviceFreshness.UNAVAILABLE,
+                        errorMessage = "Tion Lite status request timed out",
+                    ),
+                ),
+            )
+        }
+
+        compose.onNodeWithText("Tion Lite status request timed out").assertIsDisplayed()
+        assertGroupFeedbackFollowsControls()
+
+        compose.runOnIdle {
+            dashboardState.value = TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+            )
+        }
+
+        compose.onNodeWithTag("group-feedback").assertDoesNotExist()
+        compose.onNodeWithTag("group-feedback-divider").assertDoesNotExist()
+    }
+
+    private fun assertGroupFeedbackFollowsControls() {
+        val footerBottom = compose.onNodeWithTag("group-controls-footer").fetchSemanticsNode().boundsInRoot.bottom
+        val feedbackTop = compose.onNodeWithTag("group-feedback").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Home group feedback should follow the Heater and Power controls", feedbackTop >= footerBottom)
     }
 
     private fun show(state: TionLiteDashboardState) = compose.setContent {
