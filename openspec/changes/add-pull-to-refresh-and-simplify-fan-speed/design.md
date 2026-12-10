@@ -21,7 +21,7 @@ Home and Devices are Compose destinations backed by `LazyColumn`; Home already e
 
 - Use the public Material 3 `PullToRefreshBox` around each existing scrollable content region, with the default themed indicator. The resolved Material 3 1.5.0 API provides `enabled` and `threshold` parameters; no dependency or opt-in change is needed. This keeps the gesture tied to each destination's scroll position and preserves list behavior. A custom nested-scroll implementation was considered but would duplicate gesture and indicator handling.
 - Wire both Home and Devices pull callbacks to the existing group refresh action. Drive the Material refresh indicator from the real group-operation state so it remains visible until the refresh completes. Devices keeps its per-card refresh buttons; the pull gesture is a separate all-devices action.
-- Route Settings pull through the same `requestScan` permission gate used by the Scan button. This preserves permission prompts and ensures the pull gesture cannot bypass platform requirements. Set the Material gesture's `enabled` state false while `state.scanning` is true, preventing another scan from starting before the current scan finishes; drive its indicator from that same scan state.
+- Route Settings pull through the same permission gate used by the Scan button. Track whether the active scan was started by pull-to-refresh in screen-local state: `PullToRefreshBox` receives `isRefreshing` only for pull-started scans, while the Scan button shows inline progress only for button-started scans. Keep both controls disabled against duplicate scans while `state.scanning` is true. This preserves the existing permission flow while keeping progress feedback local to the initiating action.
 - Remove the text value from the shared fan-speed control and retain selection semantics on the chosen speed button. Unknown status is conveyed by having no selected button; no numeric placeholder is needed beside the label.
 
 ## Risks / Trade-offs
@@ -29,6 +29,7 @@ Home and Devices are Compose destinations backed by `LazyColumn`; Home already e
 - [Pull gestures can be less discoverable than buttons] → Keep the existing explicit Refresh and Scan buttons.
 - [A scan may be requested while another non-scan Bluetooth operation is active] → Reuse the existing operation gate and scan failure/progress feedback; the gesture itself is suppressed during a scan, as required.
 - [An incorrectly wired refresh state could hide or strand the indicator] → Derive indicator visibility from the existing operation state and cover completion and failure in UI tests.
+- [The scan can finish or permission can be denied while pull-started state is set] → Clear the source flag when scanning completes or permission is denied.
 
 ## Migration Plan
 

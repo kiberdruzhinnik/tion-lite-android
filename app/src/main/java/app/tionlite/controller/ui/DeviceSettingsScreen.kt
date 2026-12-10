@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -76,18 +78,26 @@ fun DeviceSettingsScreen(
         mutableStateOf(savedDevices.firstOrNull()?.bluetoothIdentifier)
     }
     var mappingMenuExpanded by remember { mutableStateOf(false) }
+    var pullRefreshScanRequested by remember { mutableStateOf(false) }
+    val pullRefreshState = rememberPullToRefreshState()
+
+    LaunchedEffect(state.scanning) {
+        if (!state.scanning) pullRefreshScanRequested = false
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) {
             showPermissionHelp = false
             onScan()
         } else {
+            pullRefreshScanRequested = false
             showPermissionHelp = true
             onPermissionDenied()
         }
     }
 
-    fun requestScan() {
+    fun requestScan(fromPullToRefresh: Boolean = false) {
+        if (fromPullToRefresh) pullRefreshScanRequested = true
         val required = BlePermissionPolicy.scanPermissions(Build.VERSION.SDK_INT)
         val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) {
@@ -100,8 +110,22 @@ fun DeviceSettingsScreen(
 
     Column(modifier.fillMaxSize()) {
         PullToRefreshBox(
-            isRefreshing = state.scanning,
-            onRefresh = { if (!state.scanning) requestScan() },
+            isRefreshing = state.scanning && pullRefreshScanRequested,
+            onRefresh = { if (!state.scanning) requestScan(fromPullToRefresh = true) },
+            state = pullRefreshState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullRefreshState,
+                    isRefreshing = state.scanning && pullRefreshScanRequested,
+                    modifier = Modifier.align(Alignment.TopCenter).then(
+                        if (state.scanning && pullRefreshScanRequested) {
+                            Modifier.testTag("settings-pull-refresh-indicator")
+                        } else {
+                            Modifier
+                        },
+                    ),
+                )
+            },
             enabled = !state.scanning,
             modifier = Modifier.weight(1f).widthIn(max = 760.dp).fillMaxWidth()
                 .align(Alignment.CenterHorizontally).testTag("settings-pull-refresh"),
@@ -129,15 +153,16 @@ fun DeviceSettingsScreen(
                     Column(Modifier.padding(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Nearby devices", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            val buttonScanInProgress = state.scanning && !pullRefreshScanRequested
                             Button(
-                                onClick = ::requestScan,
+                                onClick = { requestScan() },
                                 enabled = !state.scanning && state.workingIdentifier == null,
                                 shape = SettingsButtonShape,
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("scan-button"),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                                    if (state.scanning) {
+                                    if (buttonScanInProgress) {
                                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                     } else {
                                         Icon(
@@ -146,7 +171,7 @@ fun DeviceSettingsScreen(
                                             modifier = Modifier.size(18.dp).testTag("scan-icon"),
                                         )
                                     }
-                                    Text(if (state.scanning) "Scanning…" else "Scan")
+                                    Text(if (buttonScanInProgress) "Scanning…" else "Scan")
                                 }
                             }
                         }

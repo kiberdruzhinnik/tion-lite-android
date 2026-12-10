@@ -10,6 +10,7 @@ The dashboard repeats the current fan speed in text even though the selected spe
 - Add pull-to-refresh on Home and Devices to refresh all mapped devices.
 - Add pull-to-refresh on Settings to start a nearby-device scan through the existing permission flow.
 - Ignore pull-to-refresh on Settings while a scan is already running.
+- Keep scan progress feedback on the action that started it: Settings pull shows the pull indicator, while the Scan button shows its inline progress only when tapped.
 
 ## Capabilities
 

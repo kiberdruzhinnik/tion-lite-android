@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
@@ -102,7 +104,7 @@ class DeviceSettingsScreenTest {
 
     @Test
     fun settingsPullToRefreshStartsScanWithGrantedPermissions() {
-        var scanCount = 0
+        val settingsState = mutableStateOf(DeviceSettingsState())
         compose.setContent {
             val appContext = LocalContext.current
             val grantedContext = object : ContextWrapper(appContext) {
@@ -112,8 +114,8 @@ class DeviceSettingsScreenTest {
                 MaterialTheme {
                     DeviceSettingsScreen(
                         savedDevices = emptyList(),
-                        state = DeviceSettingsState(),
-                        onScan = { scanCount++ },
+                        state = settingsState.value,
+                        onScan = { settingsState.value = settingsState.value.copy(scanning = true) },
                         onPermissionDenied = {},
                         onAdd = { _, _ -> },
                         onRename = { _, _ -> },
@@ -125,7 +127,49 @@ class DeviceSettingsScreenTest {
         }
 
         compose.onNodeWithTag("settings-pull-refresh").performTouchInput { swipeDown() }
-        compose.runOnIdle { assertTrue("Settings pull should start a scan", scanCount == 1) }
+        compose.runOnIdle { assertTrue("Settings pull should start a scan", settingsState.value.scanning) }
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithTag("scan-icon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Scanning…").assertDoesNotExist()
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertIsDisplayed()
+
+        compose.runOnIdle { settingsState.value = settingsState.value.copy(scanning = false) }
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun scanButtonDoesNotAnimatePullToRefreshIndicator() {
+        val settingsState = mutableStateOf(DeviceSettingsState())
+        compose.setContent {
+            val appContext = LocalContext.current
+            val grantedContext = object : ContextWrapper(appContext) {
+                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
+                MaterialTheme {
+                    DeviceSettingsScreen(
+                        savedDevices = emptyList(),
+                        state = settingsState.value,
+                        onScan = { settingsState.value = settingsState.value.copy(scanning = true) },
+                        onPermissionDenied = {},
+                        onAdd = { _, _ -> },
+                        onRename = { _, _ -> },
+                        onRemap = { _, _ -> },
+                        onRemove = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag("scan-button").performClick()
+        compose.runOnIdle { assertTrue("Tapping Scan should start a scan", settingsState.value.scanning) }
+        compose.onNodeWithText("Scanning…").assertIsDisplayed()
+        compose.onNodeWithTag("scan-icon").assertDoesNotExist()
+        compose.onNodeWithTag("settings-pull-refresh-indicator").assertDoesNotExist()
+
+        compose.runOnIdle { settingsState.value = settingsState.value.copy(scanning = false) }
+        compose.onNodeWithText("Scan").assertIsDisplayed()
+        compose.onNodeWithText("Scanning…").assertDoesNotExist()
     }
 
     @Test
