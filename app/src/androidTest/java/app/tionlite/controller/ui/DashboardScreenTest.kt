@@ -11,13 +11,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import app.tionlite.controller.device.SavedTionLiteDevice
@@ -39,22 +44,17 @@ class DashboardScreenTest {
     @Test
     fun followsBothSystemThemes() {
         val lightBackground = mutableStateOf(Color.Unspecified)
+        val darkTheme = mutableStateOf(false)
         compose.setContent {
-            TionLiteTheme(darkTheme = false) {
+            TionLiteTheme(darkTheme = darkTheme.value) {
                 val background = MaterialTheme.colorScheme.background
                 SideEffect { lightBackground.value = background }
             }
         }
         compose.runOnIdle { }
         val light = lightBackground.value
-
-        compose.setContent {
-            TionLiteTheme(darkTheme = true) {
-                val background = MaterialTheme.colorScheme.background
-                SideEffect { lightBackground.value = background }
-            }
-        }
-        compose.runOnIdle { }
+        compose.runOnIdle { darkTheme.value = true }
+        compose.waitForIdle()
         assertNotEquals(light, lightBackground.value)
     }
 
@@ -74,6 +74,125 @@ class DashboardScreenTest {
     }
 
     @Test
+    fun homeTemperatureAndFanControlsWaitForEveryDeviceStatus() {
+        val ready = SavedTionLiteDevice("Ready", "AA:BB:CC:DD:EE:30")
+        val unknown = SavedTionLiteDevice("Unknown", "AA:BB:CC:DD:EE:31")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(
+                devices = listOf(
+                    DeviceDashboardState(ready, sampleStatus(), DeviceFreshness.FRESH),
+                    DeviceDashboardState(unknown),
+                ),
+            ),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = dashboardState.value,
+                    onRefreshAll = {},
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("temperature-value").assertTextEquals("–")
+        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onNodeWithTag("temperature-decrement").assertIsNotEnabled()
+        compose.onNodeWithTag("temperature-increment").assertIsNotEnabled()
+        compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsNotEnabled()
+
+        compose.runOnIdle {
+            dashboardState.value = TionLiteDashboardState(
+                devices = listOf(
+                    DeviceDashboardState(ready, sampleStatus(), DeviceFreshness.FRESH),
+                    DeviceDashboardState(unknown, sampleStatus(), DeviceFreshness.FRESH),
+                ),
+            )
+        }
+
+        compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
+        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onNodeWithTag("temperature-increment").assertIsEnabled()
+        compose.onNodeWithTag("fan-speed-4").assertIsEnabled()
+    }
+
+    @Test
+    fun deviceTemperatureAndFanControlsWaitForStatusAndKeepButtonBounds() {
+        val device = SavedTionLiteDevice("Unknown", "AA:BB:CC:DD:EE:32")
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = TionLiteDashboardState(devices = listOf(DeviceDashboardState(device))),
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("temperature-value").assertTextEquals("–")
+        compose.onNodeWithTag("fan-speed-value").assertTextEquals("–")
+        compose.onNodeWithTag("temperature-slider").assertIsNotEnabled()
+        compose.onNodeWithTag("fan-speed-1").assertIsNotEnabled()
+        listOf("temperature-decrement", "temperature-increment").forEach { tag ->
+            val button = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsNotEnabled()
+            val bounds = button.fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag should retain its button bounds", bounds.width > 0f && bounds.height > 0f)
+        }
+    }
+
+    @Test
+    fun deviceCardShowsLoadingAndErrorFeedbackAfterControls() {
+        val device = SavedTionLiteDevice("Room", "AA:BB:CC:DD:EE:33")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(
+                devices = listOf(DeviceDashboardState(device, freshness = DeviceFreshness.LOADING, action = DeviceAction.REFRESHING)),
+            ),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = dashboardState.value,
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val footerTag = "device-controls-footer-${device.bluetoothIdentifier}"
+        val feedbackTag = "device-feedback-${device.bluetoothIdentifier}"
+        compose.onNodeWithText("Reading device status…").assertIsDisplayed()
+        assertTrue(
+            "loading feedback should follow the Heater and Power controls",
+            compose.onNodeWithTag(feedbackTag).fetchSemanticsNode().boundsInRoot.top >=
+                compose.onNodeWithTag(footerTag).fetchSemanticsNode().boundsInRoot.bottom,
+        )
+
+        compose.runOnIdle {
+            dashboardState.value = TionLiteDashboardState(
+                devices = listOf(
+                    DeviceDashboardState(
+                        device,
+                        freshness = DeviceFreshness.UNAVAILABLE,
+                        errorMessage = "Tion Lite status request timed out",
+                    ),
+                ),
+            )
+        }
+
+        compose.onNodeWithText("Tion Lite status request timed out").assertIsDisplayed()
+        compose.onNodeWithText("Device unavailable. Refresh to try again.").assertIsDisplayed()
+        assertTrue(
+            "error feedback should follow the Heater and Power controls",
+            compose.onNodeWithTag(feedbackTag).fetchSemanticsNode().boundsInRoot.top >=
+                compose.onNodeWithTag(footerTag).fetchSemanticsNode().boundsInRoot.bottom,
+        )
+    }
+
+    @Test
     fun dashboardShowsBluetoothOperationProgress() {
         val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:02")
         show(
@@ -87,22 +206,21 @@ class DashboardScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Applying and verifying setting…").assertIsDisplayed()
-        compose.onNodeWithText("Applying setting; waiting for verification…").assertIsDisplayed()
+        compose.onNodeWithText("Applying setting…").assertIsDisplayed()
     }
 
     @Test
     fun emptyDashboardExplainsHowToAddDevices() {
         show(TionLiteDashboardState())
 
-        compose.onNodeWithText("No breezers saved").assertIsDisplayed()
-        compose.onNodeWithText("Open device settings").assertIsDisplayed()
+        compose.onNodeWithText("No devices saved").assertIsDisplayed()
+        compose.onNodeWithText("Open Settings").assertIsDisplayed()
     }
 
     @Test
     fun dashboardShowsLoadingStaleUnavailableAndVerifiedStates() {
         val device = SavedTionLiteDevice("Hall", "AA:BB:CC:DD:EE:01")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(DeviceDashboardState(device, freshness = DeviceFreshness.LOADING)),
             ),
@@ -115,7 +233,7 @@ class DashboardScreenTest {
     fun dashboardShowsStaleAndUnavailableStates() {
         val stale = SavedTionLiteDevice("Stale", "AA:BB:CC:DD:EE:11")
         val unavailable = SavedTionLiteDevice("Unavailable", "AA:BB:CC:DD:EE:12")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(
                     DeviceDashboardState(stale, sampleStatus(), DeviceFreshness.STALE),
@@ -125,7 +243,8 @@ class DashboardScreenTest {
         )
 
         compose.onNodeWithText("Stale").assertIsDisplayed()
-        compose.onNodeWithText("Tion Lite · Last reading may be stale").assertIsDisplayed()
+        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
+        compose.onNodeWithText("No response").assertIsDisplayed()
     }
 
     @Test
@@ -143,33 +262,31 @@ class DashboardScreenTest {
     @Test
     fun individualPowerControlsReflectConfirmedOffState() {
         val device = SavedTionLiteDevice("Powered off", "AA:BB:CC:DD:EE:14")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(DeviceDashboardState(device, confirmedStatus = sampleStatus(power = false), freshness = DeviceFreshness.FRESH)),
             ),
         )
 
-        compose.onNodeWithTag("power-on-${device.bluetoothIdentifier}").assertIsNotSelected()
-        compose.onNodeWithTag("power-off-${device.bluetoothIdentifier}").assertIsSelected()
+        compose.onNodeWithContentDescription("Power").assertIsOff()
     }
 
     @Test
     fun individualPowerControlsReflectConfirmedOnState() {
         val device = SavedTionLiteDevice("Powered on", "AA:BB:CC:DD:EE:15")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(DeviceDashboardState(device, confirmedStatus = sampleStatus(power = true), freshness = DeviceFreshness.FRESH)),
             ),
         )
 
-        compose.onNodeWithTag("power-on-${device.bluetoothIdentifier}").assertIsSelected()
-        compose.onNodeWithTag("power-off-${device.bluetoothIdentifier}").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Power").assertIsOn()
     }
 
     @Test
     fun heaterAndPowerControlsShowIconsAndAccessibleLabels() {
         val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:17")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
             ),
@@ -294,7 +411,7 @@ class DashboardScreenTest {
     @Test
     fun dashboardShowsVerifiedTelemetryWithAccurateLabels() {
         val device = SavedTionLiteDevice("Verified", "AA:BB:CC:DD:EE:13")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(
                     DeviceDashboardState(
@@ -307,16 +424,16 @@ class DashboardScreenTest {
             ),
         )
 
-        compose.onNodeWithTag("dashboard-list").performScrollToNode(hasText("Device response field 7 (meaning unverified)"))
-        compose.onNodeWithText("Confirmed state · Power On · Fan 4/6").assertIsDisplayed()
-        compose.onNodeWithText("Target supply-air temperature 20 °C").assertIsDisplayed()
-        compose.onNodeWithText("Device response field 7 (meaning unverified)").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Target supply-air temperature").assertIsDisplayed()
+        compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
+        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onAllNodesWithText("Device response field 7 (meaning unverified)").assertCountEquals(0)
     }
 
     @Test
     fun pendingSettingShowsOldConfirmedStateUntilVerification() {
         val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:02")
-        show(
+        showDevices(
             TionLiteDashboardState(
                 devices = listOf(
                     DeviceDashboardState(
@@ -330,9 +447,10 @@ class DashboardScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Applying setting; waiting for verification…").assertIsDisplayed()
-        compose.onNodeWithText("Confirmed state · Power On · Fan 4/6").assertIsDisplayed()
-        compose.onNodeWithText("Last reading may be stale").assertIsDisplayed()
+        compose.onNodeWithText("Applying setting…").assertIsDisplayed()
+        compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
+        compose.onNodeWithTag("fan-speed-value").assertTextEquals("4")
+        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
     }
 
     @Test
@@ -363,6 +481,17 @@ class DashboardScreenTest {
                 state = state,
                 onRefreshAll = {},
                 onSetAll = {},
+                onOpenSettings = {},
+            )
+        }
+    }
+
+    private fun showDevices(state: TionLiteDashboardState) = compose.setContent {
+        TionLiteTheme {
+            DevicesScreen(
+                state = state,
+                onRefresh = {},
+                onSet = { _, _ -> },
                 onOpenSettings = {},
             )
         }
