@@ -36,6 +36,7 @@ import app.tionlite.controller.device.TionLiteGroupResult
 import app.tionlite.controller.device.TionLiteUnavailable
 import app.tionlite.controller.protocol.TionLiteSettingChanges
 import app.tionlite.controller.protocol.TionLiteStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -326,6 +327,97 @@ class DashboardScreenTest {
         }
         compose.onNodeWithTag("refresh-all").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(refreshedAll) }
+    }
+
+    @Test
+    fun homeAndDevicesCardTitlesUseTheSameTypographySize() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:68")
+        val showDeviceCard = mutableStateOf(false)
+        compose.setContent {
+            TionLiteTheme {
+                if (showDeviceCard.value) {
+                    DevicesScreen(
+                        state = TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+                        onRefresh = {},
+                        onSet = { _, _ -> },
+                        onOpenSettings = {},
+                    )
+                } else {
+                    DashboardScreen(
+                        state = TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+                        onRefreshAll = {},
+                        onSetAll = {},
+                        onOpenSettings = {},
+                    )
+                }
+            }
+        }
+
+        val homeTitleBounds = compose.onNodeWithTag("room-title-text").fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { showDeviceCard.value = true }
+        val devicesTitleBounds = compose.onNodeWithTag("room-title-text").fetchSemanticsNode().boundsInRoot
+
+        assertEquals("Home and Devices card titles should use the same text size", homeTitleBounds.height, devicesTitleBounds.height, 0f)
+    }
+
+    @Test
+    fun homeRefreshButtonKeepsWidthWhileRefreshing() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:69")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DashboardScreen(
+                    state = dashboardState.value,
+                    onRefreshAll = {},
+                    onSetAll = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val idleWidth = compose.onNodeWithTag("refresh-all").fetchSemanticsNode().boundsInRoot.width
+        compose.runOnIdle {
+            dashboardState.value = dashboardState.value.copy(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.LOADING, DeviceAction.REFRESHING)),
+                groupOperationRunning = true,
+            )
+        }
+        compose.onNodeWithText("Refreshing…").assertIsDisplayed()
+        val refreshingWidth = compose.onNodeWithTag("refresh-all").fetchSemanticsNode().boundsInRoot.width
+
+        assertEquals("Home refresh button width should not change while refreshing", idleWidth, refreshingWidth, 0f)
+    }
+
+    @Test
+    fun devicesRefreshButtonKeepsWidthWhileRefreshing() {
+        val device = SavedTionLiteDevice("Office", "AA:BB:CC:DD:EE:70")
+        val dashboardState = mutableStateOf(
+            TionLiteDashboardState(devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH))),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state = dashboardState.value,
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+        }
+
+        val buttonTag = "refresh-${device.bluetoothIdentifier}"
+        val idleWidth = compose.onNodeWithTag(buttonTag).fetchSemanticsNode().boundsInRoot.width
+        compose.runOnIdle {
+            dashboardState.value = dashboardState.value.copy(
+                devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.LOADING, DeviceAction.REFRESHING)),
+            )
+        }
+        compose.onNodeWithText("Refreshing…").assertIsDisplayed()
+        val refreshingWidth = compose.onNodeWithTag(buttonTag).fetchSemanticsNode().boundsInRoot.width
+
+        assertEquals("Devices refresh button width should not change while refreshing", idleWidth, refreshingWidth, 0f)
     }
 
     @Test

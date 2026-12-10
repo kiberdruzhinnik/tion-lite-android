@@ -27,3 +27,14 @@ Home and Devices SHALL refresh the status of all mapped devices when the user pe
 #### Scenario: A group operation is already running
 - **WHEN** the user performs pull-to-refresh on Home or Devices while a group operation is running
 - **THEN** the gesture does not start another group operation
+
+### Requirement: Keep Home and Devices card presentation consistent
+The Home group card SHALL use the same typography styles and sizes as the corresponding content on the Devices page, using the Devices card as the reference. Refresh buttons on Home and Devices SHALL retain the same width when their label changes between “Refresh” and “Refreshing…”.
+
+#### Scenario: User compares Home and Devices card typography
+- **WHEN** the user views the same room name and device controls on Home and Devices
+- **THEN** the card title and shared control labels use the same typography styles and sizes
+
+#### Scenario: A refresh starts from Home or Devices
+- **WHEN** a refresh button changes its label from “Refresh” to “Refreshing…” on either page
+- **THEN** the button retains its idle-state width

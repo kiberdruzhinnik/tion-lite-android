@@ -11,6 +11,7 @@ The dashboard repeats the current fan speed in text even though the selected spe
 - Add pull-to-refresh on Settings to start a nearby-device scan through the existing permission flow.
 - Ignore pull-to-refresh on Settings while a scan is already running.
 - Keep scan progress feedback on the action that started it: Settings pull shows the pull indicator and changes the Scan button to “Scanning…” with its Bluetooth icon; tapping Scan changes the button to “Scanning…” with inline progress. Keep the Scan and Scanning button geometry the same.
+- Match Home card typography to the Devices card, using Devices as the reference; keep each Refresh button the same width when its label changes to “Refreshing…”.
 
 ## Capabilities
 

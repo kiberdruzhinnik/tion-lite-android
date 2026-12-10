@@ -37,8 +37,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -127,18 +129,13 @@ private fun GroupControlCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoomTitle("All rooms", Modifier.weight(1f))
-                OutlinedButton(
-                    onClick = onRefreshAll,
-                    enabled = enabled,
-                    shape = DashboardButtonShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.height(48.dp).testTag("refresh-all"),
-                ) {
-                    Text(if (stateRefreshing(devices)) "Refreshing…" else "Refresh")
-                }
-            }
+            DashboardCardHeader(
+                title = "All rooms",
+                refreshing = stateRefreshing(devices),
+                enabled = enabled,
+                onRefresh = onRefreshAll,
+                refreshButtonTag = "refresh-all",
+            )
             HorizontalRule()
             TemperatureControl(currentTemperature, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
             Spacer(Modifier.height(8.dp))
@@ -231,18 +228,13 @@ private fun DeviceControlCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RoomTitle(device.savedDevice.name, Modifier.weight(1f))
-                OutlinedButton(
-                    enabled = enabled,
-                    onClick = onRefresh,
-                    shape = DashboardButtonShape,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.height(48.dp).testTag("refresh-${device.savedDevice.bluetoothIdentifier}"),
-                ) {
-                    Text(if (device.action == DeviceAction.REFRESHING) "Refreshing…" else "Refresh")
-                }
-            }
+            DashboardCardHeader(
+                title = device.savedDevice.name,
+                refreshing = device.action == DeviceAction.REFRESHING,
+                enabled = enabled,
+                onRefresh = onRefresh,
+                refreshButtonTag = "refresh-${device.savedDevice.bluetoothIdentifier}",
+            )
             HorizontalRule()
             TemperatureControl(cardTemperature, enabled && status != null) {
                 onSet(TionLiteSettingChanges(targetSupplyAirTemperatureC = it))
@@ -268,6 +260,46 @@ private fun DeviceControlCard(
                     status == null -> Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DashboardCardHeader(
+    title: String,
+    refreshing: Boolean,
+    enabled: Boolean,
+    onRefresh: () -> Unit,
+    refreshButtonTag: String,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RoomTitle(title, Modifier.weight(1f))
+        DashboardRefreshButton(
+            refreshing = refreshing,
+            enabled = enabled,
+            onClick = onRefresh,
+            modifier = Modifier.testTag(refreshButtonTag),
+        )
+    }
+}
+
+@Composable
+private fun DashboardRefreshButton(
+    refreshing: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(
+        enabled = enabled,
+        onClick = onClick,
+        shape = DashboardButtonShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.height(48.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text("Refreshing…", Modifier.alpha(0f).clearAndSetSemantics {})
+            Text(if (refreshing) "Refreshing…" else "Refresh")
         }
     }
 }
@@ -380,7 +412,12 @@ private fun RoomTitle(title: String, modifier: Modifier = Modifier) {
                 modifier = Modifier.size(24.dp),
             )
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.testTag("room-title-text"),
+        )
     }
 }
 

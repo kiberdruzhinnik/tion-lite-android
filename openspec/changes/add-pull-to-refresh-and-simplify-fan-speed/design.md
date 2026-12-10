@@ -23,6 +23,7 @@ Home and Devices are Compose destinations backed by `LazyColumn`; Home already e
 - Wire both Home and Devices pull callbacks to the existing group refresh action. Drive the Material refresh indicator from the real group-operation state so it remains visible until the refresh completes. Devices keeps its per-card refresh buttons; the pull gesture is a separate all-devices action.
 - Route Settings pull through the same permission gate used by the Scan button. Track whether the active scan was started by pull-to-refresh in screen-local state: `PullToRefreshBox` receives `isRefreshing` only for pull-started scans. Both scan states change the Scan button label to “Scanning…”; pull-started scans retain its Bluetooth icon, and button-started scans use inline progress. Reserve button content width for the longest state label so idle and scanning states have identical geometry. Keep both controls disabled against duplicate scans while `state.scanning` is true.
 - Remove the text value from the shared fan-speed control and retain selection semantics on the chosen speed button. Unknown status is conveyed by having no selected button; no numeric placeholder is needed beside the label.
+- Keep Home and Devices card typography coupled through shared title and control composables, using the Devices card as the visual reference. Reuse a shared refresh action button on both pages and reserve content width for “Refreshing…” so the idle and busy labels do not resize it.
 
 ## Risks / Trade-offs
 
