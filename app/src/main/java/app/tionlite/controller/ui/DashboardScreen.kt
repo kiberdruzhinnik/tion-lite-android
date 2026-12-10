@@ -224,7 +224,7 @@ private fun DeviceControlCard(
     val fanSpeed = status?.fanSpeed?.coerceIn(1, 6)
     val hasFeedback = device.action != DeviceAction.IDLE ||
         !device.errorMessage.isNullOrBlank() ||
-        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.STALE, DeviceFreshness.UNAVAILABLE) ||
+        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.UNAVAILABLE) ||
         status == null
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("device-${device.savedDevice.bluetoothIdentifier}"),
@@ -260,7 +260,6 @@ private fun DeviceControlCard(
                 when {
                     device.freshness == DeviceFreshness.LOADING -> Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
                     device.freshness == DeviceFreshness.UNAVAILABLE -> Text("Device unavailable. Refresh to try again.", style = MaterialTheme.typography.bodySmall)
-                    device.freshness == DeviceFreshness.STALE -> Text("Showing last confirmed state", style = MaterialTheme.typography.bodySmall)
                     status == null -> Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
                 }
             }

@@ -252,7 +252,7 @@ class DashboardScreenTest {
         )
 
         compose.onNodeWithText("Stale").assertIsDisplayed()
-        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
+        compose.onNodeWithText("Showing last confirmed state").assertDoesNotExist()
         compose.onNodeWithText("No response").assertIsDisplayed()
     }
 
@@ -611,10 +611,10 @@ class DashboardScreenTest {
         )
 
         compose.onNodeWithText("Applying setting…").assertIsDisplayed()
+        compose.onNodeWithText("Showing last confirmed state").assertDoesNotExist()
         compose.onNodeWithTag("temperature-value").assertTextEquals("20°")
         compose.onAllNodesWithTag("fan-speed-value").assertCountEquals(0)
         compose.onNodeWithTag("fan-speed-4").assertIsSelected()
-        compose.onNodeWithText("Showing last confirmed state").assertIsDisplayed()
     }
 
     @Test

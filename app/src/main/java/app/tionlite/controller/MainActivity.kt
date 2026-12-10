@@ -41,6 +41,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import app.tionlite.controller.ble.AndroidTionLiteGattClient
 import app.tionlite.controller.ble.BleScanner
 import app.tionlite.controller.ble.BleOperationGate
@@ -121,7 +122,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val selectedRoute = backStackEntry?.destination?.route ?: "home"
-                    val openSettings = { navController.navigate("settings") { launchSingleTop = true } }
+                    val openSettings = { navigateTo(navController, "settings") }
                     BoxWithConstraints(
                         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
                     ) {
@@ -192,7 +193,7 @@ class MainActivity : ComponentActivity() {
 
 private fun navigateTo(navController: androidx.navigation.NavHostController, route: String) {
     navController.navigate(route) {
-        popUpTo(navController.graph.startDestinationId) { saveState = true }
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }

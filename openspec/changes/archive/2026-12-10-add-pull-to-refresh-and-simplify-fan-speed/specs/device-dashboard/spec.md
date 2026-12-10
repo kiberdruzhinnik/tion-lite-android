@@ -42,3 +42,14 @@ The Home group card SHALL use the same typography styles and sizes as the corres
 #### Scenario: Home shows a group-operation result
 - **WHEN** Home displays a group-operation summary beside corresponding device feedback on Devices
 - **THEN** the summary text uses the same body typography size as the Devices feedback text
+
+### Requirement: Omit stale-state-only card feedback
+Device cards SHALL NOT display a standalone “Showing last confirmed state” label when rendering a stale confirmed status. Active operation feedback and error messages SHALL remain visible.
+
+#### Scenario: Device status is stale without an active operation or error
+- **WHEN** a device card displays its last confirmed status with stale freshness and no active operation or error
+- **THEN** the card does not display a stale-state label
+
+#### Scenario: Device status is stale during an operation
+- **WHEN** a device card displays its last confirmed status while an operation is active
+- **THEN** the operation feedback remains visible and no stale-state label is displayed
