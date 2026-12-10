@@ -108,6 +108,9 @@ private fun GroupControlCard(
     val currentFanSpeed = fanSpeeds.singleOrNull()?.coerceIn(1, 6)?.takeIf { hasAllStatuses }
     val heater = if (statuses.isEmpty()) false else statuses.map { it.heaterEnabled }.distinct().singleOrNull()?.takeIf { statuses.size == devices.size }
     val power = if (statuses.isEmpty()) false else statuses.map { it.power }.distinct().singleOrNull()?.takeIf { statuses.size == devices.size }
+    val activeAction = devices.mapNotNull { it.action.takeIf { action -> action != DeviceAction.IDLE } }.firstOrNull()
+    val standaloneError = if (result == null) devices.firstNotNullOfOrNull { it.errorMessage } else null
+    val hasFeedback = activeAction != null || standaloneError != null || result != null
     val cardModifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("group-controls")
 
     Card(
@@ -129,7 +132,6 @@ private fun GroupControlCard(
                 }
             }
             HorizontalRule()
-            OperationFeedback(devices.mapNotNull { it.action.takeIf { action -> action != DeviceAction.IDLE } }.firstOrNull(), devices.firstNotNullOfOrNull { it.errorMessage })
             TemperatureControl(currentTemperature, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(targetSupplyAirTemperatureC = it)) }
             Spacer(Modifier.height(8.dp))
             FanSpeedControl(currentFanSpeed, enabled && hasAllStatuses) { onSetAll(TionLiteSettingChanges(fanSpeed = it)) }
@@ -140,12 +142,18 @@ private fun GroupControlCard(
                 enabled = enabled,
                 onHeaterChange = { onSetAll(TionLiteSettingChanges(heaterEnabled = it)) },
                 onPowerChange = { onSetAll(TionLiteSettingChanges(power = it)) },
+                modifier = Modifier.testTag("group-controls-footer"),
             )
-            result?.let {
-                HorizontalRule()
-                Text("${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed", style = MaterialTheme.typography.bodyMedium)
-                it.devices.filterNot { outcome -> outcome.succeeded }.forEach { failure ->
-                    Text("${failure.device.name}: ${failure.failure?.message ?: "Failed"}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (hasFeedback) {
+                HorizontalRule(Modifier.testTag("group-feedback-divider"))
+                Column(Modifier.testTag("group-feedback")) {
+                    OperationFeedback(activeAction, standaloneError)
+                    result?.let {
+                        Text("${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed", style = MaterialTheme.typography.bodyMedium)
+                        it.devices.filterNot { outcome -> outcome.succeeded }.forEach { failure ->
+                            Text("${failure.device.name}: ${failure.failure?.message ?: "Failed"}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
@@ -421,8 +429,8 @@ private fun ControlSwitch(
 }
 
 @Composable
-private fun HorizontalRule() {
-    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp))
+private fun HorizontalRule(modifier: Modifier = Modifier) {
+    androidx.compose.material3.HorizontalDivider(modifier.padding(vertical = 8.dp))
 }
 
 private fun stateRefreshing(devices: List<DeviceDashboardState>): Boolean = devices.any { it.action == DeviceAction.REFRESHING }
