@@ -650,6 +650,43 @@ class DashboardScreenTest {
     }
 
     @Test
+    fun homeGroupSummaryUsesDevicesFeedbackTextSize() {
+        val device = SavedTionLiteDevice("Kitchen", "AA:BB:CC:DD:EE:71")
+        val showDevices = mutableStateOf(false)
+        val homeState = TionLiteDashboardState(
+            devices = listOf(DeviceDashboardState(device, sampleStatus(), DeviceFreshness.FRESH)),
+            groupResult = TionLiteGroupResult(
+                "Refresh all",
+                listOf(TionLiteDeviceResult(device, sampleStatus())),
+            ),
+        )
+        val devicesState = TionLiteDashboardState(
+            devices = listOf(
+                DeviceDashboardState(
+                    device,
+                    sampleStatus(),
+                    DeviceFreshness.STALE,
+                    action = DeviceAction.APPLYING,
+                ),
+            ),
+        )
+        compose.setContent {
+            TionLiteTheme {
+                if (showDevices.value) {
+                    DevicesScreen(devicesState, onRefresh = {}, onSet = { _, _ -> }, onOpenSettings = {})
+                } else {
+                    DashboardScreen(homeState, onRefreshAll = {}, onSetAll = {}, onOpenSettings = {})
+                }
+            }
+        }
+
+        val homeSummaryHeight = compose.onNodeWithTag("group-result-summary").fetchSemanticsNode().boundsInRoot.height
+        compose.runOnIdle { showDevices.value = true }
+        val deviceFeedbackHeight = compose.onNodeWithText("Applying setting…").fetchSemanticsNode().boundsInRoot.height
+        assertEquals("Home summary should match the Devices feedback font size", deviceFeedbackHeight, homeSummaryHeight, 0f)
+    }
+
+    @Test
     fun homeGroupProgressAndErrorsFollowControlsAndHideEmptyFooter() {
         val device = SavedTionLiteDevice("Living room", "AA:BB:CC:DD:EE:05")
         val dashboardState = mutableStateOf(

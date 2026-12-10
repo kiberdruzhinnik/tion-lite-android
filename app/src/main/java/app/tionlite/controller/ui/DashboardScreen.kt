@@ -154,7 +154,11 @@ private fun GroupControlCard(
                 Column(Modifier.testTag("group-feedback")) {
                     OperationFeedback(activeAction, standaloneError)
                     result?.let {
-                        Text("${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${it.operationName}: ${it.succeededCount} succeeded, ${it.failedCount} failed",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("group-result-summary"),
+                        )
                         it.devices.filterNot { outcome -> outcome.succeeded }.forEach { failure ->
                             Text("${failure.device.name}: ${failure.failure?.message ?: "Failed"}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }

@@ -6,6 +6,7 @@
 - [x] 1.2 Add Material 3 `PullToRefreshBox` to Home and Devices with the default indicator driven by the group-operation state, routing both gestures to refresh all mapped devices; verify through Compose UI tests that each gesture invokes the group refresh action, progress remains visible until completion, and an active group operation cannot be started twice.
 - [x] 1.3 Update dashboard UI tests for fan-speed selection, pull-to-refresh behavior, and retained per-card refresh actions; verify the dashboard instrumentation tests pass.
 - [x] 1.4 Keep Home card typography aligned with the Devices card through shared card components; use a shared Refresh button with stable width for “Refresh” and “Refreshing…” on Home and Devices, and add UI tests for typography parity and both button-width states.
+- [x] 1.5 Match Home group-operation summary typography to the Devices card feedback style and add a regression test for the status text size.
 
 ## 2. Settings scan interaction
 

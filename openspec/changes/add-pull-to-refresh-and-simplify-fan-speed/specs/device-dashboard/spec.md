@@ -38,3 +38,7 @@ The Home group card SHALL use the same typography styles and sizes as the corres
 #### Scenario: A refresh starts from Home or Devices
 - **WHEN** a refresh button changes its label from “Refresh” to “Refreshing…” on either page
 - **THEN** the button retains its idle-state width
+
+#### Scenario: Home shows a group-operation result
+- **WHEN** Home displays a group-operation summary beside corresponding device feedback on Devices
+- **THEN** the summary text uses the same body typography size as the Devices feedback text
