@@ -9,37 +9,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.tionlite.controller.ble.AndroidTionLiteGattClient
 import app.tionlite.controller.ble.BleScanner
@@ -97,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val navController = rememberNavController()
                     val state by viewModel.state.collectAsState()
+                    val openSettings = { navController.navigate("settings") { launchSingleTop = true } }
                     var pendingBleAction by remember { mutableStateOf<(() -> Unit)?>(null) }
                     val connectPermissionLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestMultiplePermissions(),
@@ -119,88 +98,30 @@ class MainActivity : ComponentActivity() {
                             connectPermissionLauncher.launch(missing.toTypedArray())
                         }
                     }
-                    val backStackEntry by navController.currentBackStackEntryAsState()
-                    val selectedRoute = backStackEntry?.destination?.route ?: "home"
-                    val openSettings = { navController.navigate("settings") { launchSingleTop = true } }
-                    BoxWithConstraints(
-                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                    ) {
-                        val expanded = maxWidth >= 600.dp
-                        Scaffold(
-                            bottomBar = {
-                                if (!expanded) {
-                                    NavigationBar {
-                                        AppDestination.entries.forEach { destination ->
-                                            NavigationBarItem(
-                                                selected = selectedRoute == destination.route,
-                                                onClick = { navigateTo(navController, destination.route) },
-                                                icon = { Icon(painterResource(destination.iconRes), contentDescription = null, modifier = Modifier.clearAndSetSemantics { }) },
-                                                label = { Text(destination.label) },
-                                                alwaysShowLabel = true,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        ) { contentPadding ->
-                            Box(Modifier.fillMaxSize().padding(contentPadding)) {
-                                NavHost(
-                                    navController = navController,
-                                    startDestination = "home",
-                                    modifier = Modifier.fillMaxSize().padding(start = if (expanded) 80.dp else 0.dp),
-                                ) {
-                                    composable("home") {
-                                        DashboardScreen(
-                                            state = state,
-                                            onRefreshAll = { withConnectPermission { viewModel.refreshAll() } },
-                                            onSetAll = { changes -> withConnectPermission { viewModel.setAll(changes) } },
-                                            onOpenSettings = openSettings,
-                                        )
-                                    }
-                                    composable("devices") {
-                                        DevicesScreen(
-                                            state = state,
-                                            onRefresh = { id -> withConnectPermission { viewModel.refreshDevice(id) } },
-                                            onSet = { id, changes -> withConnectPermission { viewModel.setDevice(id, changes) } },
-                                            onOpenSettings = openSettings,
-                                        )
-                                    }
-                                    composable("settings") { SettingsContent(state, viewModel) }
-                                }
-                                if (expanded) {
-                                    NavigationRail(Modifier.align(Alignment.CenterStart)) {
-                                        AppDestination.entries.forEach { destination ->
-                                            NavigationRailItem(
-                                                selected = selectedRoute == destination.route,
-                                                onClick = { navigateTo(navController, destination.route) },
-                                                icon = { Icon(painterResource(destination.iconRes), contentDescription = null, modifier = Modifier.clearAndSetSemantics { }) },
-                                                label = { Text(destination.label) },
-                                                alwaysShowLabel = true,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    MainNavigation(
+                        navController = navController,
+                        homeContent = {
+                            DashboardScreen(
+                                state = state,
+                                onRefreshAll = { withConnectPermission { viewModel.refreshAll() } },
+                                onSetAll = { changes -> withConnectPermission { viewModel.setAll(changes) } },
+                                onOpenSettings = openSettings,
+                            )
+                        },
+                        devicesContent = {
+                            DevicesScreen(
+                                state = state,
+                                onRefresh = { id -> withConnectPermission { viewModel.refreshDevice(id) } },
+                                onSet = { id, changes -> withConnectPermission { viewModel.setDevice(id, changes) } },
+                                onOpenSettings = openSettings,
+                            )
+                        },
+                        settingsContent = { SettingsContent(state, viewModel) },
+                    )
                 }
             }
         }
     }
-}
-
-private fun navigateTo(navController: androidx.navigation.NavHostController, route: String) {
-    navController.navigate(route) {
-        popUpTo(navController.graph.startDestinationId) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
-private enum class AppDestination(val route: String, val label: String, val iconRes: Int) {
-    Home("home", "Home", R.drawable.ic_home_outline),
-    Devices("devices", "Devices", R.drawable.ic_airflow),
-    Settings("settings", "Settings", R.drawable.ic_tune),
 }
 
 @androidx.compose.runtime.Composable
