@@ -2,7 +2,7 @@
 
 ## Context
 
-See proposal.md for motivation. `MainActivity` hosts the top-level Home, Devices, and Settings destinations. Settings mapping is launched from the ViewModel as a coroutine and reports progress and completion through dashboard state. Exploration found no explicit navigation disablement tied to mapping, and the report was intermittent, so the implementation should identify the failure mechanism before changing navigation behavior.
+See proposal.md for motivation. `MainActivity` hosts the top-level Home, Devices, and Settings destinations. Settings mapping is launched from the ViewModel as a coroutine and reports progress and completion through dashboard state. The user's latest report isolates a Home-specific route problem immediately after pairing; Devices still navigates successfully.
 
 ## Goals / Non-Goals
 
@@ -17,9 +17,9 @@ See proposal.md for motivation. `MainActivity` hosts the top-level Home, Devices
 
 ## Decisions
 
-- Start with a regression test around the existing navigation flow and mapping progress states. The issue is not currently reproducible, and changing route management without a failing case could conceal the cause or introduce back-stack regressions.
+- Use the actual Home, Devices, and Settings composables in regression tests for mapping progress and successful pairing. The previous placeholder tests were insufficient to exercise the reported screen.
 - Inspect the mapping operation and screen composition for main-thread blocking and pointer interception while exercising navigation. Bluetooth work is coroutine-based in the current ViewModel/client path, but the end-to-end user report warrants verifying the actual UI interaction.
-- Preserve the existing navigation model unless the regression test demonstrates a route restoration defect. A targeted correction is lower risk than replacing the shared bottom navigation behavior used by all destinations.
+- Home is the graph's start destination and is already on the back stack when Settings is opened. Return to that existing entry with `popBackStack` when Home is selected; retain the current save/restore navigation behavior for the other destinations.
 
 ## Risks / Trade-offs
 
@@ -32,4 +32,4 @@ No data or API migration is expected. Keep the fix within the existing Android n
 
 ## Investigation Results
 
-The two `MainNavigationTest` cases passed: they switch from Settings to Home and Devices with mapping in progress, then after a successful-save state, and assert the selected tab and destination content. Source inspection found that mapping uses a `viewModelScope` coroutine and does not disable or intercept the top-level navigation. The original failure was not reproduced, so no navigation behavior change is justified by the available evidence. A real-screen follow-up run could not complete because the API 37 emulator's QEMU threads hung and the device disconnected. The full UI suite stopped after 20 of 30 tests; the two new navigation tests had passed before the disconnect.
+The earlier regression tests used placeholder text for Home, Devices, and Settings; they did not render the actual pairing screen and therefore did not faithfully cover the reported interaction. The user has now reproduced the issue immediately after pairing: Home leaves Settings selected, while Devices navigates successfully. The Settings pairing UI does not disable the navigation bar, and the work runs in a ViewModel coroutine. The navigation handler treats Home like other destinations by navigating to the graph's start route with saved-state restoration, even though Home is already present on the back stack. Cover the real screens and use direct back-stack navigation for Home.

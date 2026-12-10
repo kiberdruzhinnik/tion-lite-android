@@ -22,4 +22,4 @@ None.
 
 ## Impact
 
-Likely areas are `MainActivity` top-level navigation, Settings mapping UI, and the ViewModel/device communication test flow. No API or dependency change is expected. The reported issue was not reproducible during exploration, so implementation should first establish a regression path around mapping and tab selection.
+The affected area is `MainNavigation` top-level route handling and Android UI regression coverage using the real Settings mapping UI. No API or dependency change is expected. The initial tests used placeholders and missed the user's Home-specific failure after pairing; follow-up work covers the actual screens and returns Home to its existing back-stack entry.

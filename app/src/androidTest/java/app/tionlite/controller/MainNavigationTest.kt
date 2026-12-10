@@ -1,7 +1,5 @@
 package app.tionlite.controller
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -9,7 +7,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.tionlite.controller.ble.DiscoveredTionLiteDevice
+import app.tionlite.controller.device.SavedTionLiteDevice
+import app.tionlite.controller.ui.DashboardScreen
+import app.tionlite.controller.ui.DeviceDashboardState
+import app.tionlite.controller.ui.DeviceSettingsScreen
 import app.tionlite.controller.ui.DeviceSettingsState
+import app.tionlite.controller.ui.DevicesScreen
+import app.tionlite.controller.ui.TionLiteDashboardState
 import app.tionlite.controller.ui.TionLiteTheme
 import org.junit.Rule
 import org.junit.Test
@@ -17,70 +22,74 @@ import org.junit.Test
 class MainNavigationTest {
     @get:Rule val compose = createComposeRule()
 
+    private val savedDevice = SavedTionLiteDevice("Br Lite", "AA:BB:CC:DD:EE:01")
+
     @Test
-    fun homeAndDevicesRemainSelectableDuringMappingTest() {
-        val settingsState = mutableStateOf(DeviceSettingsState(workingIdentifier = "AA:BB:CC:DD:EE:01"))
-        val mappedDeviceName = mutableStateOf<String?>(null)
-        show(settingsState, mappedDeviceName)
+    fun homeAndDevicesRemainSelectableDuringMappingOnActualScreens() {
+        val settings = mutableStateOf(
+            DeviceSettingsState(
+                discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
+                workingIdentifier = savedDevice.bluetoothIdentifier,
+            ),
+        )
+        show(settings)
 
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Mapping test in progress").assertIsDisplayed()
+        compose.onNodeWithText("Testing…").assertIsDisplayed()
 
         compose.onNodeWithTag("navigation-item-home").performClick()
-        compose.onNodeWithText("Home dashboard").assertIsDisplayed()
+        compose.onNodeWithTag("group-controls").assertIsDisplayed()
         compose.onNodeWithTag("navigation-item-home").assertIsSelected()
 
         compose.onNodeWithTag("navigation-item-devices").performClick()
-        compose.onNodeWithText("Devices dashboard").assertIsDisplayed()
+        compose.onNodeWithTag("device-${savedDevice.bluetoothIdentifier}").assertIsDisplayed()
         compose.onNodeWithTag("navigation-item-devices").assertIsSelected()
     }
 
     @Test
-    fun homeAndDevicesRemainSelectableAfterMappingCompletes() {
-        val settingsState = mutableStateOf(DeviceSettingsState(workingIdentifier = "AA:BB:CC:DD:EE:01"))
-        val mappedDeviceName = mutableStateOf<String?>(null)
-        show(settingsState, mappedDeviceName)
+    fun homeAndDevicesRemainSelectableAfterPairingOnActualScreens() {
+        val settings = mutableStateOf(
+            DeviceSettingsState(
+                discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
+                message = "Device saved after a successful communication test",
+            ),
+        )
+        show(settings)
 
         compose.onNodeWithText("Settings").performClick()
-        compose.onNodeWithText("Mapping test in progress").assertIsDisplayed()
-        compose.runOnIdle {
-            settingsState.value = DeviceSettingsState(message = "Device saved after a successful communication test")
-            mappedDeviceName.value = "Kitchen"
-        }
         compose.onNodeWithText("Device saved after a successful communication test").assertIsDisplayed()
 
         compose.onNodeWithTag("navigation-item-home").performClick()
-        compose.onNodeWithText("Home dashboard").assertIsDisplayed()
-        compose.onNodeWithText("Kitchen").assertIsDisplayed()
+        compose.onNodeWithTag("group-controls").assertIsDisplayed()
         compose.onNodeWithTag("navigation-item-home").assertIsSelected()
 
         compose.onNodeWithTag("navigation-item-devices").performClick()
-        compose.onNodeWithText("Devices dashboard").assertIsDisplayed()
-        compose.onNodeWithText("Kitchen").assertIsDisplayed()
+        compose.onNodeWithTag("device-${savedDevice.bluetoothIdentifier}").assertIsDisplayed()
         compose.onNodeWithTag("navigation-item-devices").assertIsSelected()
     }
 
-    private fun show(
-        settingsState: MutableState<DeviceSettingsState>,
-        mappedDeviceName: MutableState<String?>,
-    ) {
+    private fun show(settings: androidx.compose.runtime.MutableState<DeviceSettingsState>) {
         compose.setContent {
             TionLiteTheme {
+                val dashboard = TionLiteDashboardState(devices = listOf(DeviceDashboardState(savedDevice)))
                 MainNavigation(
                     homeContent = {
-                        Text("Home dashboard")
-                        mappedDeviceName.value?.let { Text(it) }
+                        DashboardScreen(dashboard, onRefreshAll = {}, onSetAll = {}, onOpenSettings = {})
                     },
                     devicesContent = {
-                        Text("Devices dashboard")
-                        mappedDeviceName.value?.let { Text(it) }
+                        DevicesScreen(dashboard, onRefresh = { }, onSet = { _, _ -> }, onOpenSettings = {})
                     },
                     settingsContent = {
-                        if (settingsState.value.workingIdentifier != null) {
-                            Text("Mapping test in progress")
-                        } else {
-                            Text(settingsState.value.message ?: "Settings")
-                        }
+                        DeviceSettingsScreen(
+                            savedDevices = listOf(savedDevice),
+                            state = settings.value,
+                            onScan = {},
+                            onPermissionDenied = {},
+                            onAdd = { _, _ -> },
+                            onRename = { _, _ -> },
+                            onRemap = { _, _ -> },
+                            onRemove = {},
+                        )
                     },
                 )
             }

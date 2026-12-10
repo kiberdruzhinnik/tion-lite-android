@@ -104,6 +104,12 @@ internal fun MainNavigation(
 }
 
 private fun navigateTo(navController: NavHostController, route: String) {
+    if (route == "home") {
+        if (!navController.popBackStack("home", inclusive = false)) {
+            navController.navigate("home") { launchSingleTop = true }
+        }
+        return
+    }
     navController.navigate(route) {
         popUpTo(navController.graph.startDestinationId) { saveState = true }
         launchSingleTop = true
