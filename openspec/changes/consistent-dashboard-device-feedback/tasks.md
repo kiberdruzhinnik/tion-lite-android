@@ -13,3 +13,8 @@
 ## 3. Build a test APK manually
 
 - [x] 3.1 Add a manual-only GitHub Actions workflow that builds the debug APK without release signing credentials, uploads it as a downloadable artifact, and verify the workflow YAML plus APK package ID and label.
+
+## 4. Match empty-state actions
+
+- [x] 4.1 Match the Devices empty-state Settings button shape and explanatory text to Home.
+- [x] 4.2 Hide the separator below Heater and Power when the device card has no feedback to display.

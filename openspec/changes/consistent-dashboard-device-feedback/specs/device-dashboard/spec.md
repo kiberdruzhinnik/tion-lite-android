@@ -24,3 +24,14 @@ Each Devices card SHALL present its operation, status, and error feedback after 
 #### Scenario: Device card has status or operation feedback
 - **WHEN** a Devices card shows loading, freshness, operation, or error feedback
 - **THEN** that feedback appears at the bottom of the card, after the Heater and Power controls
+
+#### Scenario: Device card has no feedback
+- **WHEN** a Devices card has no status, operation, or error feedback to display
+- **THEN** it does not show a separator line below the Heater and Power controls
+
+### Requirement: Keep empty-state actions consistent across destinations
+The Home and Devices empty states SHALL use the same Settings action shape and explanatory label.
+
+#### Scenario: No devices are saved
+- **WHEN** the Home or Devices destination has no saved devices
+- **THEN** it shows the same explanatory text and matching Settings button styling as the other destination

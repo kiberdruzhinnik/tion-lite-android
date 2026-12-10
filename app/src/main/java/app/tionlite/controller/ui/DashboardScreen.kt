@@ -164,9 +164,9 @@ fun DevicesScreen(
         Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("No devices saved", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
-            Text("Add a Tion Lite from Settings to manage its controls here.")
+            Text("Add a Tion Lite from Settings to get started.")
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onOpenSettings) { Text("Open Settings") }
+            Button(onClick = onOpenSettings, shape = DashboardButtonShape) { Text("Open Settings") }
         }
         return
     }
@@ -197,6 +197,10 @@ private fun DeviceControlCard(
     val enabled = device.action == DeviceAction.IDLE
     val cardTemperature = status?.targetSupplyAirTemperatureC
     val fanSpeed = status?.fanSpeed?.coerceIn(1, 6)
+    val hasFeedback = device.action != DeviceAction.IDLE ||
+        !device.errorMessage.isNullOrBlank() ||
+        device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.STALE, DeviceFreshness.UNAVAILABLE) ||
+        status == null
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("device-${device.savedDevice.bluetoothIdentifier}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -230,7 +234,7 @@ private fun DeviceControlCard(
                 onPowerChange = { onSet(TionLiteSettingChanges(power = it)) },
                 modifier = Modifier.testTag("device-controls-footer-${device.savedDevice.bluetoothIdentifier}"),
             )
-            HorizontalRule()
+            if (hasFeedback) HorizontalRule()
             Column(Modifier.testTag("device-feedback-${device.savedDevice.bluetoothIdentifier}")) {
                 OperationFeedback(device.action, device.errorMessage)
                 when {

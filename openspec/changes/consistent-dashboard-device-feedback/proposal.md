@@ -10,6 +10,8 @@ Home and Devices currently communicate unavailable controls differently: Home ca
 - Require confirmed status from every mapped device before enabling Home group temperature and fan-speed controls.
 - Preserve a visible button outline for disabled temperature increment and decrement actions.
 - Place per-device status and error feedback at the bottom of each Devices card, after Heater and Power controls.
+- Match the Devices empty-state Settings action shape and explanatory label to Home.
+- Show the separator above Devices card feedback only when there is feedback to display.
 - Add a manually dispatched GitHub Actions workflow that builds and uploads the debug APK for testing without release signing credentials.
 
 ## Capabilities
