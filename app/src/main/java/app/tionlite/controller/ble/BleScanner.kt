@@ -30,66 +30,76 @@ class BleScanner(
     context: Context,
     private val operationGate: BleOperationGate = BleOperationGate(),
 ) : TionLiteScanner {
-    private val adapter = context.applicationContext
-        .getSystemService(BluetoothManager::class.java)
-        ?.adapter
+    private val adapter =
+        context.applicationContext
+            .getSystemService(BluetoothManager::class.java)
+            ?.adapter
 
-    fun scanResults(): Flow<DiscoveredTionLiteDevice> = callbackFlow {
-        val scanner = adapter?.bluetoothLeScanner
-            ?: run {
-                close(IllegalStateException("Bluetooth LE scanner is unavailable or Bluetooth is off"))
-                return@callbackFlow
-            }
-        val callback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                emitIfCompatible(result)
-            }
+    fun scanResults(): Flow<DiscoveredTionLiteDevice> =
+        callbackFlow {
+            val scanner =
+                adapter?.bluetoothLeScanner
+                    ?: run {
+                        close(IllegalStateException("Bluetooth LE scanner is unavailable or Bluetooth is off"))
+                        return@callbackFlow
+                    }
+            val callback =
+                object : ScanCallback() {
+                    override fun onScanResult(
+                        callbackType: Int,
+                        result: ScanResult,
+                    ) {
+                        emitIfCompatible(result)
+                    }
 
-            override fun onBatchScanResults(results: MutableList<ScanResult>) {
-                results.forEach(::emitIfCompatible)
-            }
+                    override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                        results.forEach(::emitIfCompatible)
+                    }
 
-            override fun onScanFailed(errorCode: Int) {
-                close(IllegalStateException("Bluetooth scan failed (code $errorCode)"))
-            }
+                    override fun onScanFailed(errorCode: Int) {
+                        close(IllegalStateException("Bluetooth scan failed (code $errorCode)"))
+                    }
 
-            private fun emitIfCompatible(result: ScanResult) {
-                try {
-                    val advertisedName = result.scanRecord?.deviceName
-                    val platformName = runCatching { result.device.name }.getOrNull()
-                    val name = advertisedName ?: platformName ?: "Unknown BLE device"
-                    val hasLiteService = result.scanRecord?.serviceUuids
-                        ?.any { it.uuid == TION_LITE_SERVICE_UUID } == true
-                    val hasLiteName = listOfNotNull(advertisedName, platformName)
-                        .any { it.lowercase(Locale.ROOT).contains("br lite") }
-                    trySend(
-                        DiscoveredTionLiteDevice(
-                            displayName = name,
-                            identifier = result.device.address,
-                            rssi = result.rssi,
-                            isCompatible = hasLiteService || hasLiteName,
-                        ),
-                    )
-                } catch (error: SecurityException) {
-                    close(error)
+                    private fun emitIfCompatible(result: ScanResult) {
+                        try {
+                            val advertisedName = result.scanRecord?.deviceName
+                            val platformName = runCatching { result.device.name }.getOrNull()
+                            val name = advertisedName ?: platformName ?: "Unknown BLE device"
+                            val hasLiteService =
+                                result.scanRecord
+                                    ?.serviceUuids
+                                    ?.any { it.uuid == TION_LITE_SERVICE_UUID } == true
+                            val hasLiteName =
+                                listOfNotNull(advertisedName, platformName)
+                                    .any { it.lowercase(Locale.ROOT).contains("br lite") }
+                            trySend(
+                                DiscoveredTionLiteDevice(
+                                    displayName = name,
+                                    identifier = result.device.address,
+                                    rssi = result.rssi,
+                                    isCompatible = hasLiteService || hasLiteName,
+                                ),
+                            )
+                        } catch (error: SecurityException) {
+                            close(error)
+                        }
+                    }
                 }
+
+            try {
+                scanner.startScan(
+                    null,
+                    ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+                    callback,
+                )
+            } catch (error: SecurityException) {
+                close(error)
+            } catch (error: IllegalStateException) {
+                close(error)
             }
-        }
 
-        try {
-            scanner.startScan(
-                null,
-                ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
-                callback,
-            )
-        } catch (error: SecurityException) {
-            close(error)
-        } catch (error: IllegalStateException) {
-            close(error)
+            awaitClose { runCatching { scanner.stopScan(callback) } }
         }
-
-        awaitClose { runCatching { scanner.stopScan(callback) } }
-    }
 
     override suspend fun scanFor(durationMillis: Long): List<DiscoveredTionLiteDevice> {
         require(durationMillis > 0) { "scan duration must be positive" }

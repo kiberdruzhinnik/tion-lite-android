@@ -16,14 +16,14 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import app.tionlite.controller.ble.DiscoveredTionLiteDevice
 import app.tionlite.controller.device.SavedTionLiteDevice
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,17 +46,21 @@ class DeviceSettingsScreenTest {
         show(state = DeviceSettingsState(hasScanned = true, message = "No compatible Tion Lite devices found"))
 
         compose.onNodeWithText("No compatible Tion Lite devices found. Try scanning again.").assertIsDisplayed()
-        compose.onNodeWithText("Android returned no nearby BLE advertisements. Check that Location is enabled in phone settings, close other BLE apps, and scan again.").assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                "Android returned no nearby BLE advertisements. Check that Location is enabled in phone settings, close other BLE apps, and scan again.",
+            ).assertIsDisplayed()
         compose.onNodeWithText("Scan").assertIsDisplayed()
     }
 
     @Test
     fun noMatchShowsNearbyBluetoothDiagnostics() {
         show(
-            state = DeviceSettingsState(
-                hasScanned = true,
-                nearbyBluetoothDevices = listOf(DiscoveredTionLiteDevice("Unknown BLE device", "AA:BB:CC:DD:EE:01", -52, isCompatible = false)),
-            ),
+            state =
+                DeviceSettingsState(
+                    hasScanned = true,
+                    nearbyBluetoothDevices = listOf(DiscoveredTionLiteDevice("Unknown BLE device", "AA:BB:CC:DD:EE:01", -52, isCompatible = false)),
+                ),
         )
 
         compose.onNodeWithText("Other nearby devices reported by Android").assertIsDisplayed()
@@ -66,11 +70,12 @@ class DeviceSettingsScreenTest {
     @Test
     fun communicationTestFailureIsShownAndDoesNotAddMapping() {
         show(
-            state = DeviceSettingsState(
-                hasScanned = true,
-                discoveredDevices = listOf(DiscoveredTionLiteDevice("BR Lite", "AA:BB:CC:DD:EE:55", -48)),
-                errorMessage = "Tion Lite status communication test failed",
-            ),
+            state =
+                DeviceSettingsState(
+                    hasScanned = true,
+                    discoveredDevices = listOf(DiscoveredTionLiteDevice("BR Lite", "AA:BB:CC:DD:EE:55", -48)),
+                    errorMessage = "Tion Lite status communication test failed",
+                ),
         )
 
         compose.onNodeWithText("Tion Lite status communication test failed").assertIsDisplayed()
@@ -108,9 +113,10 @@ class DeviceSettingsScreenTest {
         val settingsState = mutableStateOf(DeviceSettingsState())
         compose.setContent {
             val appContext = LocalContext.current
-            val grantedContext = object : ContextWrapper(appContext) {
-                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
-            }
+            val grantedContext =
+                object : ContextWrapper(appContext) {
+                    override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+                }
             androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
                 MaterialTheme {
                     DeviceSettingsScreen(
@@ -148,9 +154,10 @@ class DeviceSettingsScreenTest {
         val settingsState = mutableStateOf(DeviceSettingsState())
         compose.setContent {
             val appContext = LocalContext.current
-            val grantedContext = object : ContextWrapper(appContext) {
-                override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
-            }
+            val grantedContext =
+                object : ContextWrapper(appContext) {
+                    override fun checkSelfPermission(permission: String): Int = PackageManager.PERMISSION_GRANTED
+                }
             androidx.compose.runtime.CompositionLocalProvider(LocalContext provides grantedContext) {
                 MaterialTheme {
                     DeviceSettingsScreen(
@@ -197,8 +204,16 @@ class DeviceSettingsScreenTest {
     fun firstSettingsSectionHasTopContentPadding() {
         show()
 
-        val listTop = compose.onNodeWithTag("device-settings-list").fetchSemanticsNode().boundsInRoot.top
-        val sectionTop = compose.onNodeWithTag("nearby-devices-card").fetchSemanticsNode().boundsInRoot.top
+        val listTop =
+            compose
+                .onNodeWithTag("device-settings-list")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+        val sectionTop =
+            compose
+                .onNodeWithTag("nearby-devices-card")
+                .fetchSemanticsNode()
+                .boundsInRoot.top
 
         assertTrue("Settings content should start below the list top", sectionTop > listTop)
     }

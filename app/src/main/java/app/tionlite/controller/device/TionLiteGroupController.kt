@@ -28,9 +28,10 @@ class TionLiteGroupController(
     private val savedDevices: Flow<List<SavedTionLiteDevice>>,
     private val operations: TionLiteDeviceOperations,
 ) {
-    suspend fun refreshAll(): TionLiteGroupResult = runSequentially("Refresh all") { id ->
-        operations.refresh(id)
-    }
+    suspend fun refreshAll(): TionLiteGroupResult =
+        runSequentially("Refresh all") { id ->
+            operations.refresh(id)
+        }
 
     suspend fun applyToAll(changes: TionLiteSettingChanges): TionLiteGroupResult =
         runSequentially("Apply settings to all") { id -> operations.set(id, changes) }
@@ -43,19 +44,15 @@ class TionLiteGroupController(
         val results = mutableListOf<TionLiteDeviceResult>()
         devices.forEach { device ->
             try {
-                results += TionLiteDeviceResult(
-                    device = device,
-                    status = action(device.bluetoothIdentifier),
-                )
+                results +=
+                    TionLiteDeviceResult(
+                        device = device,
+                        status = action(device.bluetoothIdentifier),
+                    )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: TionLiteOperationFailure) {
                 results += TionLiteDeviceResult(device = device, failure = failure)
-            } catch (failure: Exception) {
-                results += TionLiteDeviceResult(
-                    device = device,
-                    failure = TionLiteUnavailable(failure.message ?: "Device operation failed", failure),
-                )
             }
         }
         return TionLiteGroupResult(operationName, results)

@@ -1,20 +1,34 @@
 package app.tionlite.controller.device
 
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class DeviceMappingException(message: String) : IllegalArgumentException(message)
+class DeviceMappingException(
+    message: String,
+) : IllegalArgumentException(message)
 
 interface SavedDeviceSource {
     val devices: Flow<List<SavedTionLiteDevice>>
 }
 
 interface DeviceMappingOperations : SavedDeviceSource {
-    suspend fun add(name: String, bluetoothIdentifier: String): SavedTionLiteDevice
-    suspend fun rename(bluetoothIdentifier: String, name: String): SavedTionLiteDevice
-    suspend fun remap(oldIdentifier: String, newIdentifier: String): SavedTionLiteDevice
+    suspend fun add(
+        name: String,
+        bluetoothIdentifier: String,
+    ): SavedTionLiteDevice
+
+    suspend fun rename(
+        bluetoothIdentifier: String,
+        name: String,
+    ): SavedTionLiteDevice
+
+    suspend fun remap(
+        oldIdentifier: String,
+        newIdentifier: String,
+    ): SavedTionLiteDevice
+
     suspend fun remove(bluetoothIdentifier: String)
 }
 
@@ -26,52 +40,65 @@ class DeviceRepository(
     private val mutationMutex = Mutex()
     override val devices = storage.devices
 
-    override suspend fun add(name: String, bluetoothIdentifier: String): SavedTionLiteDevice = mutationMutex.withLock {
-        val normalizedName = normalizeName(name)
-        val normalizedId = normalizeIdentifier(bluetoothIdentifier)
-        val existing = storage.devices.first()
-        rejectDuplicate(existing, normalizedId)
-        verifyCommunication(normalizedId)
+    override suspend fun add(
+        name: String,
+        bluetoothIdentifier: String,
+    ): SavedTionLiteDevice =
+        mutationMutex.withLock {
+            val normalizedName = normalizeName(name)
+            val normalizedId = normalizeIdentifier(bluetoothIdentifier)
+            val existing = storage.devices.first()
+            rejectDuplicate(existing, normalizedId)
+            verifyCommunication(normalizedId)
 
-        val saved = SavedTionLiteDevice(normalizedName, normalizedId)
-        storage.replace(existing + saved)
-        saved
-    }
-
-    override suspend fun rename(bluetoothIdentifier: String, name: String): SavedTionLiteDevice = mutationMutex.withLock {
-        val id = normalizeIdentifier(bluetoothIdentifier)
-        val normalizedName = normalizeName(name)
-        val existing = storage.devices.first()
-        val index = existing.indexOfFirst { it.bluetoothIdentifier == id }
-        if (index < 0) throw DeviceMappingException("No saved device uses identifier $id")
-        val renamed = existing[index].copy(name = normalizedName)
-        storage.replace(existing.toMutableList().also { it[index] = renamed })
-        renamed
-    }
-
-    override suspend fun remap(oldIdentifier: String, newIdentifier: String): SavedTionLiteDevice = mutationMutex.withLock {
-        val oldId = normalizeIdentifier(oldIdentifier)
-        val newId = normalizeIdentifier(newIdentifier)
-        val existing = storage.devices.first()
-        val index = existing.indexOfFirst { it.bluetoothIdentifier == oldId }
-        if (index < 0) throw DeviceMappingException("No saved device uses identifier $oldId")
-        rejectDuplicate(existing.filterIndexed { position, _ -> position != index }, newId)
-        verifyCommunication(newId)
-
-        val remapped = existing[index].copy(bluetoothIdentifier = newId)
-        storage.replace(existing.toMutableList().also { it[index] = remapped })
-        remapped
-    }
-
-    override suspend fun remove(bluetoothIdentifier: String) = mutationMutex.withLock {
-        val id = normalizeIdentifier(bluetoothIdentifier)
-        val existing = storage.devices.first()
-        if (existing.none { it.bluetoothIdentifier == id }) {
-            throw DeviceMappingException("No saved device uses identifier $id")
+            val saved = SavedTionLiteDevice(normalizedName, normalizedId)
+            storage.replace(existing + saved)
+            saved
         }
-        // This removes only local DataStore data; it does not call Android's bond management APIs.
-        storage.replace(existing.filterNot { it.bluetoothIdentifier == id })
-    }
+
+    override suspend fun rename(
+        bluetoothIdentifier: String,
+        name: String,
+    ): SavedTionLiteDevice =
+        mutationMutex.withLock {
+            val id = normalizeIdentifier(bluetoothIdentifier)
+            val normalizedName = normalizeName(name)
+            val existing = storage.devices.first()
+            val index = existing.indexOfFirst { it.bluetoothIdentifier == id }
+            if (index < 0) throw DeviceMappingException("No saved device uses identifier $id")
+            val renamed = existing[index].copy(name = normalizedName)
+            storage.replace(existing.toMutableList().also { it[index] = renamed })
+            renamed
+        }
+
+    override suspend fun remap(
+        oldIdentifier: String,
+        newIdentifier: String,
+    ): SavedTionLiteDevice =
+        mutationMutex.withLock {
+            val oldId = normalizeIdentifier(oldIdentifier)
+            val newId = normalizeIdentifier(newIdentifier)
+            val existing = storage.devices.first()
+            val index = existing.indexOfFirst { it.bluetoothIdentifier == oldId }
+            if (index < 0) throw DeviceMappingException("No saved device uses identifier $oldId")
+            rejectDuplicate(existing.filterIndexed { position, _ -> position != index }, newId)
+            verifyCommunication(newId)
+
+            val remapped = existing[index].copy(bluetoothIdentifier = newId)
+            storage.replace(existing.toMutableList().also { it[index] = remapped })
+            remapped
+        }
+
+    override suspend fun remove(bluetoothIdentifier: String) =
+        mutationMutex.withLock {
+            val id = normalizeIdentifier(bluetoothIdentifier)
+            val existing = storage.devices.first()
+            if (existing.none { it.bluetoothIdentifier == id }) {
+                throw DeviceMappingException("No saved device uses identifier $id")
+            }
+            // This removes only local DataStore data; it does not call Android's bond management APIs.
+            storage.replace(existing.filterNot { it.bluetoothIdentifier == id })
+        }
 
     private suspend fun verifyCommunication(identifier: String) {
         if (!testCommunication(identifier)) {
@@ -79,18 +106,23 @@ class DeviceRepository(
         }
     }
 
-    private fun rejectDuplicate(devices: List<SavedTionLiteDevice>, identifier: String) {
+    private fun rejectDuplicate(
+        devices: List<SavedTionLiteDevice>,
+        identifier: String,
+    ) {
         val duplicate = devices.firstOrNull { it.bluetoothIdentifier == identifier }
         if (duplicate != null) {
             throw DeviceMappingException("Identifier is already assigned to '${duplicate.name}'")
         }
     }
 
-    private fun normalizeName(name: String): String = name.trim().also {
-        if (it.isEmpty()) throw DeviceMappingException("Device name cannot be empty")
-    }
+    private fun normalizeName(name: String): String =
+        name.trim().also {
+            if (it.isEmpty()) throw DeviceMappingException("Device name cannot be empty")
+        }
 
-    private fun normalizeIdentifier(identifier: String): String = identifier.trim().uppercase().also {
-        if (it.isEmpty()) throw DeviceMappingException("Bluetooth identifier cannot be empty")
-    }
+    private fun normalizeIdentifier(identifier: String): String =
+        identifier.trim().uppercase().also {
+            if (it.isEmpty()) throw DeviceMappingException("Bluetooth identifier cannot be empty")
+        }
 }

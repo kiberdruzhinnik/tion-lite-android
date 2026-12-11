@@ -1,9 +1,9 @@
 package app.tionlite.controller.device
 
-import app.tionlite.controller.ble.TionLiteGattClient
-import app.tionlite.controller.ble.TionLiteGattSession
 import app.tionlite.controller.ble.BleOperationGate
 import app.tionlite.controller.ble.BleOperationKind
+import app.tionlite.controller.ble.TionLiteGattClient
+import app.tionlite.controller.ble.TionLiteGattSession
 import app.tionlite.controller.ble.withTionLiteGattSession
 import app.tionlite.controller.protocol.TionLitePacketAssembler
 import app.tionlite.controller.protocol.TionLitePacketFragmenter
@@ -17,12 +17,34 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import java.security.SecureRandom
 
-sealed class TionLiteOperationFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
+private fun raiseOperationFailure(error: Throwable): Nothing = throw error
 
-class TionLiteUnavailable(message: String, cause: Throwable? = null) : TionLiteOperationFailure(message, cause)
-class TionLitePermissionFailure(message: String, cause: Throwable? = null) : TionLiteOperationFailure(message, cause)
-class TionLiteOperationTimeout(message: String, cause: Throwable? = null) : TionLiteOperationFailure(message, cause)
-class TionLiteProtocolFailure(message: String, cause: Throwable? = null) : TionLiteOperationFailure(message, cause)
+private const val RANDOM_BYTE_UPPER_BOUND_EXCLUSIVE = 0xFF
+
+sealed class TionLiteOperationFailure(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
+class TionLiteUnavailable(
+    message: String,
+    cause: Throwable? = null,
+) : TionLiteOperationFailure(message, cause)
+
+class TionLitePermissionFailure(
+    message: String,
+    cause: Throwable? = null,
+) : TionLiteOperationFailure(message, cause)
+
+class TionLiteOperationTimeout(
+    message: String,
+    cause: Throwable? = null,
+) : TionLiteOperationFailure(message, cause)
+
+class TionLiteProtocolFailure(
+    message: String,
+    cause: Throwable? = null,
+) : TionLiteOperationFailure(message, cause)
 
 class TionLiteVerificationMismatch(
     val requested: TionLiteSettingChanges,
@@ -34,10 +56,13 @@ class TionLiteAmbiguousWriteTimeout(
     val actual: TionLiteStatus?,
     cause: Throwable,
 ) : TionLiteOperationFailure(
-    if (actual == null) "Write confirmation timed out and the breezer could not be read back"
-    else "Write confirmation timed out; the breezer state was read back and does not match the request",
-    cause,
-)
+        if (actual == null) {
+            "Write confirmation timed out and the breezer could not be read back"
+        } else {
+            "Write confirmation timed out; the breezer state was read back and does not match the request"
+        },
+        cause,
+    )
 
 fun interface TionLiteGattClientFactory {
     fun create(androidIdentifier: String): TionLiteGattClient
@@ -49,7 +74,11 @@ fun interface TionLiteEntropySource {
 
 interface TionLiteDeviceOperations {
     suspend fun refresh(androidIdentifier: String): TionLiteStatus
-    suspend fun set(androidIdentifier: String, changes: TionLiteSettingChanges): TionLiteStatus
+
+    suspend fun set(
+        androidIdentifier: String,
+        changes: TionLiteSettingChanges,
+    ): TionLiteStatus
 }
 
 /** Coordinates fresh status, merged writes, read-back verification, and bounded BLE sessions. */
@@ -72,9 +101,10 @@ class TionLiteController(
     override suspend fun set(
         androidIdentifier: String,
         changes: TionLiteSettingChanges,
-    ): TionLiteStatus = operationGate.runExclusive(BleOperationKind.CONTROL, androidIdentifier) {
-        setWithinGate(androidIdentifier, changes)
-    }
+    ): TionLiteStatus =
+        operationGate.runExclusive(BleOperationKind.CONTROL, androidIdentifier) {
+            setWithinGate(androidIdentifier, changes)
+        }
 
     private suspend fun setWithinGate(
         androidIdentifier: String,
@@ -87,12 +117,13 @@ class TionLiteController(
                 val current = readStatus()
                 val requested = TionLiteStatusDecoder.merge(current, changes)
                 val entropy = deterministicEntropy()
-                val frame = TionLiteProtocol.encodeSetRequest(
-                    requested = requested,
-                    currentHeaterTemperatureC = current.targetSupplyAirTemperatureC,
-                    currentFanSpeed = current.fanSpeed,
-                    entropy = entropy,
-                )
+                val frame =
+                    TionLiteProtocol.encodeSetRequest(
+                        requested = requested,
+                        currentHeaterTemperatureC = current.targetSupplyAirTemperatureC,
+                        currentFanSpeed = current.fanSpeed,
+                        entropy = entropy,
+                    )
 
                 phase = SetPhase.COMMAND_WRITE
                 TionLitePacketFragmenter.fragment(frame).forEach { packet -> write(packet) }
@@ -101,28 +132,38 @@ class TionLiteController(
                 awaitResponse(TionLitePacketAssembler(entropy.requestId.map(Int::toByte).toByteArray()))
 
                 phase = SetPhase.VERIFICATION
-                verificationDelay(500)
+                verificationDelay(VERIFICATION_DELAY_MILLIS)
                 val actual = readStatus()
-                if (!matches(actual, changes)) throw TionLiteVerificationMismatch(changes, actual)
+                if (!matches(actual, changes)) raiseOperationFailure(TionLiteVerificationMismatch(changes, actual))
                 actual
             }
         } catch (error: CancellationException) {
-            if (error !is TimeoutCancellationException) throw error
+            if (error !is TimeoutCancellationException) raiseOperationFailure(error)
             if (phase !in setOf(SetPhase.COMMAND_WRITE, SetPhase.COMMAND_RESPONSE)) {
-                throw TionLiteOperationTimeout("Tion Lite setting operation timed out", error)
+                raiseOperationFailure(TionLiteOperationTimeout("Tion Lite setting operation timed out", error))
             }
 
-            val actual = try {
-                refreshWithinGate(androidIdentifier)
-            } catch (recoveryFailure: CancellationException) {
-                throw recoveryFailure
-            } catch (recoveryFailure: Throwable) {
-                throw TionLiteAmbiguousWriteTimeout(changes, null, recoveryFailure)
+            val actual =
+                try {
+                    refreshWithinGate(androidIdentifier)
+                } catch (recoveryFailure: CancellationException) {
+                    raiseOperationFailure(recoveryFailure)
+                } catch (recoveryFailure: TionLiteOperationFailure) {
+                    raiseOperationFailure(TionLiteAmbiguousWriteTimeout(changes, null, recoveryFailure))
+                }
+            if (matches(actual, changes)) {
+                actual
+            } else {
+                raiseOperationFailure(TionLiteAmbiguousWriteTimeout(changes, actual, error))
             }
-            if (matches(actual, changes)) actual
-            else throw TionLiteAmbiguousWriteTimeout(changes, actual, error)
-        } catch (error: Throwable) {
-            throw classify(error)
+        } catch (error: TionLiteOperationFailure) {
+            raiseOperationFailure(error)
+        } catch (error: TionLiteProtocolException) {
+            raiseOperationFailure(classify(error))
+        } catch (error: SecurityException) {
+            raiseOperationFailure(classify(error))
+        } catch (error: IllegalStateException) {
+            raiseOperationFailure(classify(error))
         }
     }
 
@@ -132,22 +173,36 @@ class TionLiteController(
         return TionLiteStatusDecoder.decode(response.payload)
     }
 
-    private suspend fun refreshWithinGate(androidIdentifier: String): TionLiteStatus = try {
-        withTionLiteGattSession(clientFactory.create(androidIdentifier), operationTimeoutMillis) {
-            readStatus()
+    private suspend fun refreshWithinGate(androidIdentifier: String): TionLiteStatus =
+        try {
+            withTionLiteGattSession(clientFactory.create(androidIdentifier), operationTimeoutMillis) {
+                readStatus()
+            }
+        } catch (error: CancellationException) {
+            if (error is TimeoutCancellationException) {
+                raiseOperationFailure(TionLiteOperationTimeout("Tion Lite status request timed out", error))
+            }
+            raiseOperationFailure(error)
+        } catch (error: TionLiteOperationFailure) {
+            raiseOperationFailure(error)
+        } catch (error: TionLiteProtocolException) {
+            raiseOperationFailure(classify(error))
+        } catch (error: SecurityException) {
+            raiseOperationFailure(classify(error))
+        } catch (error: IllegalStateException) {
+            raiseOperationFailure(classify(error))
         }
-    } catch (error: CancellationException) {
-        if (error is TimeoutCancellationException) throw TionLiteOperationTimeout("Tion Lite status request timed out", error)
-        throw error
-    } catch (error: Throwable) {
-        throw classify(error)
-    }
 
-    private fun matches(actual: TionLiteStatus, changes: TionLiteSettingChanges): Boolean =
+    private fun matches(
+        actual: TionLiteStatus,
+        changes: TionLiteSettingChanges,
+    ): Boolean =
         (changes.power == null || actual.power == changes.power) &&
             (changes.fanSpeed == null || (actual.fanSpeed == changes.fanSpeed && actual.power)) &&
-            (changes.targetSupplyAirTemperatureC == null ||
-                actual.targetSupplyAirTemperatureC == changes.targetSupplyAirTemperatureC) &&
+            (
+                changes.targetSupplyAirTemperatureC == null ||
+                    actual.targetSupplyAirTemperatureC == changes.targetSupplyAirTemperatureC
+            ) &&
             (changes.heaterEnabled == null || actual.heaterEnabled == changes.heaterEnabled) &&
             (changes.light == null || actual.light == changes.light) &&
             (changes.sound == null || actual.sound == changes.sound)
@@ -155,26 +210,30 @@ class TionLiteController(
     private fun deterministicEntropy(): TionLiteProtocol.SetRequestEntropy =
         TionLiteProtocol.SetRequestEntropy(
             commandByte = entropySource.nextByte(),
-            requestId = List(4) { entropySource.nextByte() },
-            commandId = List(4) { entropySource.nextByte() },
+            requestId = List(REQUEST_ID_LENGTH) { entropySource.nextByte() },
+            commandId = List(REQUEST_ID_LENGTH) { entropySource.nextByte() },
         )
 
-    private fun classify(error: Throwable): TionLiteOperationFailure = when (error) {
-        is TionLiteOperationFailure -> error
-        is TionLiteProtocolException -> TionLiteProtocolFailure(error.message ?: "Malformed Tion Lite response", error)
-        is SecurityException -> TionLitePermissionFailure("Bluetooth permission is missing", error)
-        is TimeoutCancellationException -> TionLiteOperationTimeout("Tion Lite operation timed out", error)
-        else -> TionLiteUnavailable(error.message ?: "Tion Lite device is unavailable", error)
-    }
+    private fun classify(error: Throwable): TionLiteOperationFailure =
+        when (error) {
+            is TionLiteOperationFailure -> error
+            is TionLiteProtocolException -> TionLiteProtocolFailure(error.message ?: "Malformed Tion Lite response", error)
+            is SecurityException -> TionLitePermissionFailure("Bluetooth permission is missing", error)
+            is TimeoutCancellationException -> TionLiteOperationTimeout("Tion Lite operation timed out", error)
+            else -> TionLiteUnavailable(error.message ?: "Tion Lite device is unavailable", error)
+        }
 
     private enum class SetPhase { FRESH_STATUS, COMMAND_WRITE, COMMAND_RESPONSE, VERIFICATION }
 
     private companion object {
+        const val REQUEST_ID_LENGTH = 4
+        const val VERIFICATION_DELAY_MILLIS = 500L
         val STATUS_REQUEST_ID = byteArrayOf(0x0D, 0xD7.toByte(), 0x1F, 0x8F.toByte())
     }
 }
 
 private class SecureTionLiteEntropy : TionLiteEntropySource {
     private val random = SecureRandom()
-    override fun nextByte(): Int = random.nextInt(0xFF)
+
+    override fun nextByte(): Int = random.nextInt(RANDOM_BYTE_UPPER_BOUND_EXCLUSIVE)
 }

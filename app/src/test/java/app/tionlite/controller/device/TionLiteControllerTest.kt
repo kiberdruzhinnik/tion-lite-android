@@ -20,92 +20,110 @@ class TionLiteControllerTest {
     private val setRequestId = byteArrayOf(0x22, 0x33, 0x44, 0x55)
 
     @Test
-    fun refreshDecodesStatusAndClosesGatt() = runTest {
-        val fake = ScriptedGattClient(listOf(statusPayload()))
-        val status = controller { fake }.refresh(DEVICE_ID)
+    fun refreshDecodesStatusAndClosesGatt() =
+        runTest {
+            val fake = ScriptedGattClient(listOf(statusPayload()))
+            val status = controller { fake }.refresh(DEVICE_ID)
 
-        assertEquals(4, status.fanSpeed)
-        assertEquals("close", fake.events.last())
-    }
-
-    @Test
-    fun settingUsesFreshStateAndReturnsVerifiedDeviceState() = runTest {
-        val before = statusPayload()
-        val after = before.copyOf().also { it[0] = 0xC3.toByte() }
-        val fake = ScriptedGattClient(listOf(before, after), setRequestId)
-        val actual = controller { fake }.set(DEVICE_ID, TionLiteSettingChanges(light = false))
-
-        assertFalse(actual.light)
-        assertTrue(actual.power)
-        assertTrue(actual.sound)
-        assertTrue(actual.heaterEnabled)
-        assertEquals(4, actual.fanSpeed)
-        assertEquals(0x13, fake.commandBytes[15].toInt() and 0xFF)
-        assertEquals(0x14, fake.commandBytes[18].toInt() and 0xFF)
-        assertEquals(0x04, fake.commandBytes[19].toInt() and 0xFF)
-        assertEquals("close", fake.events.last())
-    }
-
-    @Test
-    fun reportsPostWriteMismatchInsteadOfOptimisticallyConfirming() = runTest {
-        val fake = ScriptedGattClient(listOf(statusPayload(), statusPayload()), setRequestId)
-        val error = expectFailure<TionLiteVerificationMismatch> {
-            controller { fake }.set(DEVICE_ID, TionLiteSettingChanges(light = false))
+            assertEquals(4, status.fanSpeed)
+            assertEquals("close", fake.events.last())
         }
 
-        assertTrue(error.actual.light)
-        assertEquals("close", fake.events.last())
-    }
+    @Test
+    fun settingUsesFreshStateAndReturnsVerifiedDeviceState() =
+        runTest {
+            val before = statusPayload()
+            val after = before.copyOf().also { it[0] = 0xC3.toByte() }
+            val fake = ScriptedGattClient(listOf(before, after), setRequestId)
+            val actual = controller { fake }.set(DEVICE_ID, TionLiteSettingChanges(light = false))
+
+            assertFalse(actual.light)
+            assertTrue(actual.power)
+            assertTrue(actual.sound)
+            assertTrue(actual.heaterEnabled)
+            assertEquals(4, actual.fanSpeed)
+            assertEquals(0x13, fake.commandBytes[15].toInt() and 0xFF)
+            assertEquals(0x14, fake.commandBytes[18].toInt() and 0xFF)
+            assertEquals(0x04, fake.commandBytes[19].toInt() and 0xFF)
+            assertEquals("close", fake.events.last())
+        }
 
     @Test
-    fun reportsMalformedStatusAsProtocolFailure() = runTest {
-        val fake = ScriptedGattClient(listOf(byteArrayOf(0x01)))
-        expectFailure<TionLiteProtocolFailure> { controller { fake }.refresh(DEVICE_ID) }
-        assertEquals("close", fake.events.last())
-    }
+    fun reportsPostWriteMismatchInsteadOfOptimisticallyConfirming() =
+        runTest {
+            val fake = ScriptedGattClient(listOf(statusPayload(), statusPayload()), setRequestId)
+            val error =
+                expectFailure<TionLiteVerificationMismatch> {
+                    controller { fake }.set(DEVICE_ID, TionLiteSettingChanges(light = false))
+                }
+
+            assertTrue(error.actual.light)
+            assertEquals("close", fake.events.last())
+        }
 
     @Test
-    fun readsBackAfterAmbiguousWriteTimeoutAndDoesNotRetryAutomatically() = runTest {
-        val first = ScriptedGattClient(listOf(statusPayload()), setRequestId, hangSetWrite = true)
-        val recovery = ScriptedGattClient(listOf(statusPayload()))
-        var clientIndex = 0
-        val operation = TionLiteController(
-            clientFactory = { if (clientIndex++ == 0) first else recovery },
-            operationTimeoutMillis = 50,
+    fun reportsMalformedStatusAsProtocolFailure() =
+        runTest {
+            val fake = ScriptedGattClient(listOf(byteArrayOf(0x01)))
+            expectFailure<TionLiteProtocolFailure> { controller { fake }.refresh(DEVICE_ID) }
+            assertEquals("close", fake.events.last())
+        }
+
+    @Test
+    fun readsBackAfterAmbiguousWriteTimeoutAndDoesNotRetryAutomatically() =
+        runTest {
+            val first = ScriptedGattClient(listOf(statusPayload()), setRequestId, hangSetWrite = true)
+            val recovery = ScriptedGattClient(listOf(statusPayload()))
+            var clientIndex = 0
+            val operation =
+                TionLiteController(
+                    clientFactory = { if (clientIndex++ == 0) first else recovery },
+                    operationTimeoutMillis = 50,
+                    verificationDelay = {},
+                    entropySource = deterministicEntropy(),
+                )
+
+            val error =
+                expectFailure<TionLiteAmbiguousWriteTimeout> {
+                    operation.set(DEVICE_ID, TionLiteSettingChanges(light = false))
+                }
+
+            assertEquals(2, clientIndex)
+            assertTrue(first.events.contains("close"))
+            assertTrue(error.actual!!.light)
+            assertEquals("close", recovery.events.last())
+        }
+
+    private fun controller(client: (String) -> ScriptedGattClient) =
+        TionLiteController(
+            clientFactory = { client(it) },
+            operationTimeoutMillis = 5_000,
             verificationDelay = {},
             entropySource = deterministicEntropy(),
         )
 
-        val error = expectFailure<TionLiteAmbiguousWriteTimeout> {
-            operation.set(DEVICE_ID, TionLiteSettingChanges(light = false))
+    private fun deterministicEntropy() =
+        object : app.tionlite.controller.device.TionLiteEntropySource {
+            private val values = listOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x22, 0x33, 0x44, 0x55)
+            private var index = 0
+
+            override fun nextByte(): Int = values[index++]
         }
 
-        assertEquals(2, clientIndex)
-        assertTrue(first.events.contains("close"))
-        assertTrue(error.actual!!.light)
-        assertEquals("close", recovery.events.last())
-    }
-
-    private fun controller(client: (String) -> ScriptedGattClient) = TionLiteController(
-        clientFactory = { client(it) },
-        operationTimeoutMillis = 5_000,
-        verificationDelay = {},
-        entropySource = deterministicEntropy(),
-    )
-
-    private fun deterministicEntropy() = object : app.tionlite.controller.device.TionLiteEntropySource {
-        private val values = listOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x22, 0x33, 0x44, 0x55)
-        private var index = 0
-        override fun nextByte(): Int = values[index++]
-    }
-
-    private fun statusPayload(): ByteArray = javaClass.getResourceAsStream("/tion-lite/reference-vectors.json")!!
-        .bufferedReader()
-        .use {
-            kotlinx.serialization.json.Json.parseToJsonElement(it.readText()).jsonObject
-                .getValue("syntheticStatusResponse").jsonObject
-                .getValue("payloadHex").jsonPrimitive.content.hexBytes()
-        }
+    private fun statusPayload(): ByteArray =
+        javaClass
+            .getResourceAsStream("/tion-lite/reference-vectors.json")!!
+            .bufferedReader()
+            .use {
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(it.readText())
+                    .jsonObject
+                    .getValue("syntheticStatusResponse")
+                    .jsonObject
+                    .getValue("payloadHex")
+                    .jsonPrimitive.content
+                    .hexBytes()
+            }
 
     private suspend inline fun <reified T : Throwable> expectFailure(crossinline block: suspend () -> Unit): T {
         try {
@@ -129,9 +147,17 @@ class TionLiteControllerTest {
         private var statusIndex = 0
         private var commandOffset = 0
 
-        override suspend fun connect() { events += "connect" }
-        override suspend fun discoverLiteCharacteristics() { events += "discover" }
-        override suspend fun enableNotifications() { events += "subscribe" }
+        override suspend fun connect() {
+            events += "connect"
+        }
+
+        override suspend fun discoverLiteCharacteristics() {
+            events += "discover"
+        }
+
+        override suspend fun enableNotifications() {
+            events += "subscribe"
+        }
 
         override suspend fun writeWithResponse(packet: ByteArray) {
             val marker = packet[0].toInt() and 0xFF
@@ -156,13 +182,19 @@ class TionLiteControllerTest {
             }
         }
 
-        override suspend fun close() { events += "close"; channel.close() }
+        override suspend fun close() {
+            events += "close"
+            channel.close()
+        }
 
         private fun emitFrame(frame: ByteArray) {
             TionLitePacketFragmenter.fragment(frame).forEach { channel.trySend(it) }
         }
 
-        private fun statusFrame(payload: ByteArray, id: ByteArray): ByteArray {
+        private fun statusFrame(
+            payload: ByteArray,
+            id: ByteArray,
+        ): ByteArray {
             val frame = ByteArray(15 + payload.size + 2)
             frame[0] = 0
             frame[1] = (frame.size - 1).toByte()

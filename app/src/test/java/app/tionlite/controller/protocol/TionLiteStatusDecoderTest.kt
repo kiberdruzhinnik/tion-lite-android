@@ -9,13 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TionLiteStatusDecoderTest {
-    private val payload = javaClass.getResourceAsStream("/tion-lite/reference-vectors.json")!!
-        .bufferedReader()
-        .use {
-            Json.parseToJsonElement(it.readText()).jsonObject
-                .getValue("syntheticStatusResponse").jsonObject
-                .getValue("payloadHex").jsonPrimitive.content.hexBytes()
-        }
+    private val payload =
+        javaClass
+            .getResourceAsStream("/tion-lite/reference-vectors.json")!!
+            .bufferedReader()
+            .use {
+                Json
+                    .parseToJsonElement(it.readText())
+                    .jsonObject
+                    .getValue("syntheticStatusResponse")
+                    .jsonObject
+                    .getValue("payloadHex")
+                    .jsonPrimitive.content
+                    .hexBytes()
+            }
 
     @Test
     fun decodesPythonReferencePayloadFields() {
@@ -110,7 +117,8 @@ class TionLiteStatusDecoderTest {
         }
     }
 
-    private fun String.hexBytes(): ByteArray = chunked(2)
-        .map { it.toInt(16).toByte() }
-        .toByteArray()
+    private fun String.hexBytes(): ByteArray =
+        chunked(2)
+            .map { it.toInt(16).toByte() }
+            .toByteArray()
 }

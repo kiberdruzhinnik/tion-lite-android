@@ -26,12 +26,13 @@ class MainNavigationTest {
 
     @Test
     fun homeAndDevicesRemainSelectableDuringMappingOnActualScreens() {
-        val settings = mutableStateOf(
-            DeviceSettingsState(
-                discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
-                workingIdentifier = savedDevice.bluetoothIdentifier,
-            ),
-        )
+        val settings =
+            mutableStateOf(
+                DeviceSettingsState(
+                    discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
+                    workingIdentifier = savedDevice.bluetoothIdentifier,
+                ),
+            )
         show(settings)
 
         compose.onNodeWithText("Settings").performClick()
@@ -48,12 +49,13 @@ class MainNavigationTest {
 
     @Test
     fun homeAndDevicesRemainSelectableAfterPairingOnActualScreens() {
-        val settings = mutableStateOf(
-            DeviceSettingsState(
-                discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
-                message = "Device saved after a successful communication test",
-            ),
-        )
+        val settings =
+            mutableStateOf(
+                DeviceSettingsState(
+                    discoveredDevices = listOf(DiscoveredTionLiteDevice("Br Lite", savedDevice.bluetoothIdentifier, -40)),
+                    message = "Device saved after a successful communication test",
+                ),
+            )
         show(settings)
 
         compose.onNodeWithText("Settings").performClick()

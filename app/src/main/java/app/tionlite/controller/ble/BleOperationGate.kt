@@ -26,12 +26,13 @@ class BleOperationGate(
         kind: BleOperationKind,
         androidIdentifier: String? = null,
         operation: suspend () -> T,
-    ): T = mutex.withLock {
-        mutableActiveOperation.value = ActiveBleOperation(kind, androidIdentifier, nowMillis())
-        try {
-            operation()
-        } finally {
-            mutableActiveOperation.value = null
+    ): T =
+        mutex.withLock {
+            mutableActiveOperation.value = ActiveBleOperation(kind, androidIdentifier, nowMillis())
+            try {
+                operation()
+            } finally {
+                mutableActiveOperation.value = null
+            }
         }
-    }
 }

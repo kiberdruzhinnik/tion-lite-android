@@ -10,40 +10,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TionLiteGroupControllerTest {
-    private val savedDevices = listOf(
-        SavedTionLiteDevice("Kitchen", "AA:BB:CC:00:00:01"),
-        SavedTionLiteDevice("Bedroom", "AA:BB:CC:00:00:02"),
-        SavedTionLiteDevice("Office", "AA:BB:CC:00:00:03"),
-    )
+    private val savedDevices =
+        listOf(
+            SavedTionLiteDevice("Kitchen", "AA:BB:CC:00:00:01"),
+            SavedTionLiteDevice("Bedroom", "AA:BB:CC:00:00:02"),
+            SavedTionLiteDevice("Office", "AA:BB:CC:00:00:03"),
+        )
 
     @Test
-    fun failureOnOneDeviceDoesNotStopLaterDevices() = runTest {
-        val operations = FakeOperations(failIdentifier = savedDevices[1].bluetoothIdentifier)
-        val controller = TionLiteGroupController(flowOf(savedDevices), operations)
+    fun failureOnOneDeviceDoesNotStopLaterDevices() =
+        runTest {
+            val operations = FakeOperations(failIdentifier = savedDevices[1].bluetoothIdentifier)
+            val controller = TionLiteGroupController(flowOf(savedDevices), operations)
 
-        val result = controller.refreshAll()
+            val result = controller.refreshAll()
 
-        assertEquals(savedDevices.map { it.bluetoothIdentifier }, operations.visited)
-        assertEquals(2, result.succeededCount)
-        assertEquals(1, result.failedCount)
-        assertFalse(result.allSucceeded)
-        assertTrue(result.devices[0].succeeded)
-        assertFalse(result.devices[1].succeeded)
-        assertTrue(result.devices[2].succeeded)
-    }
+            assertEquals(savedDevices.map { it.bluetoothIdentifier }, operations.visited)
+            assertEquals(2, result.succeededCount)
+            assertEquals(1, result.failedCount)
+            assertFalse(result.allSucceeded)
+            assertTrue(result.devices[0].succeeded)
+            assertFalse(result.devices[1].succeeded)
+            assertTrue(result.devices[2].succeeded)
+        }
 
     @Test
-    fun groupSettingIsPassedToEachDeviceInOrder() = runTest {
-        val operations = FakeOperations()
-        val changes = TionLiteSettingChanges(heaterEnabled = false, targetSupplyAirTemperatureC = 18)
-        val controller = TionLiteGroupController(flowOf(savedDevices), operations)
+    fun groupSettingIsPassedToEachDeviceInOrder() =
+        runTest {
+            val operations = FakeOperations()
+            val changes = TionLiteSettingChanges(heaterEnabled = false, targetSupplyAirTemperatureC = 18)
+            val controller = TionLiteGroupController(flowOf(savedDevices), operations)
 
-        val result = controller.applyToAll(changes)
+            val result = controller.applyToAll(changes)
 
-        assertEquals(savedDevices.map { it.bluetoothIdentifier }, operations.visited)
-        assertEquals(listOf(changes, changes, changes), operations.appliedChanges)
-        assertEquals(3, result.succeededCount)
-    }
+            assertEquals(savedDevices.map { it.bluetoothIdentifier }, operations.visited)
+            assertEquals(listOf(changes, changes, changes), operations.appliedChanges)
+            assertEquals(3, result.succeededCount)
+        }
 
     private class FakeOperations(
         private val failIdentifier: String? = null,
@@ -67,24 +70,25 @@ class TionLiteGroupControllerTest {
             return status()
         }
 
-        private fun status() = TionLiteStatus(
-            power = false,
-            sound = false,
-            light = false,
-            filterReplacementRequired = false,
-            co2AutoControl = false,
-            heaterEnabled = false,
-            heaterPresent = true,
-            modeCode = 0,
-            targetSupplyAirTemperatureC = 18,
-            fanSpeed = 0,
-            intakeAirTemperatureC = 10,
-            outletAirTemperatureC = 10,
-            electronicsTemperatureC = 25,
-            electronicsOperatingSeconds = 0,
-            filterCounterSeconds = 0,
-            deviceOperatingSeconds = 0,
-            rawDeviceErrorField = 0,
-        )
+        private fun status() =
+            TionLiteStatus(
+                power = false,
+                sound = false,
+                light = false,
+                filterReplacementRequired = false,
+                co2AutoControl = false,
+                heaterEnabled = false,
+                heaterPresent = true,
+                modeCode = 0,
+                targetSupplyAirTemperatureC = 18,
+                fanSpeed = 0,
+                intakeAirTemperatureC = 10,
+                outletAirTemperatureC = 10,
+                electronicsTemperatureC = 25,
+                electronicsOperatingSeconds = 0,
+                filterCounterSeconds = 0,
+                deviceOperatingSeconds = 0,
+                rawDeviceErrorField = 0,
+            )
     }
 }
