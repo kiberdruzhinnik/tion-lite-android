@@ -1,4 +1,4 @@
-import app.tionlite.build.VersionCalculator
+import app.tionlite.gradle.VersionCalculator
 
 plugins {
     alias(libs.plugins.android.application)
