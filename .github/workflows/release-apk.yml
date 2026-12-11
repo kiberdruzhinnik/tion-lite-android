@@ -43,7 +43,6 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        env:
           APP_VERSION_TARGET_SHA: ${{ github.sha }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
