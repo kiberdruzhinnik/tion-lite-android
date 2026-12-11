@@ -1,11 +1,4 @@
 {
   "version": 1,
-  "skills": {
-    "material-design-3": {
-      "source": "gdlbo/material-skill",
-      "sourceType": "github",
-      "skillPath": "SKILL.md",
-      "computedHash": "506d181cfe1666d6dc3d3f148a100f3b6aacb4346639dd5fb58805acfdd4a9a5"
-    }
-  }
+  "skills": {}
 }
