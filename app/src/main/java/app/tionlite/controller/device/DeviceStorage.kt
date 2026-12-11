@@ -30,16 +30,21 @@ private val Context.savedDevicesDataStore by preferencesDataStore(name = "tion_l
 /** JSON-backed Preferences DataStore adapter, injectable with a file-backed store in JVM tests. */
 class DeviceStorage(
     private val dataStore: DataStore<Preferences>,
-    private val json: Json = Json { ignoreUnknownKeys = true; encodeDefaults = true },
+    private val json: Json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        },
 ) {
-    val devices: Flow<List<SavedTionLiteDevice>> = dataStore.data.map { preferences ->
-        val serialized = preferences[DEVICES_KEY] ?: return@map emptyList()
-        try {
-            json.decodeFromString<List<SavedTionLiteDevice>>(serialized)
-        } catch (error: SerializationException) {
-            throw IllegalStateException("Saved device mappings could not be decoded", error)
+    val devices: Flow<List<SavedTionLiteDevice>> =
+        dataStore.data.map { preferences ->
+            val serialized = preferences[DEVICES_KEY] ?: return@map emptyList()
+            try {
+                json.decodeFromString<List<SavedTionLiteDevice>>(serialized)
+            } catch (error: SerializationException) {
+                throw IllegalStateException("Saved device mappings could not be decoded", error)
+            }
         }
-    }
 
     suspend fun replace(devices: List<SavedTionLiteDevice>) {
         dataStore.edit { preferences ->

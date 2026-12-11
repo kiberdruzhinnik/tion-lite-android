@@ -12,23 +12,22 @@ suspend fun <T> withTionLiteGattSession(
 ): T {
     require(timeoutMillis > 0) { "operation timeout must be positive" }
     val session = TionLiteGattSession(client)
-    var operationFailure: Throwable? = null
-    try {
-        return withTimeout(timeoutMillis) {
-            session.open()
-            session.operation()
-        }
-    } catch (error: Throwable) {
-        operationFailure = error
-        throw error
-    } finally {
-        withContext(NonCancellable) {
-            try {
-                session.close()
-            } catch (closeFailure: Throwable) {
-                val primaryFailure = operationFailure
-                if (primaryFailure != null) primaryFailure.addSuppressed(closeFailure) else throw closeFailure
+    val operationResult =
+        runCatching {
+            withTimeout(timeoutMillis) {
+                session.open()
+                session.operation()
             }
         }
+    val closeFailure =
+        runCatching {
+            withContext(NonCancellable) { session.close() }
+        }.exceptionOrNull()
+    val operationFailure = operationResult.exceptionOrNull()
+    if (operationFailure != null) {
+        closeFailure?.let(operationFailure::addSuppressed)
+        throw operationFailure
     }
+    closeFailure?.let { throw it }
+    return operationResult.getOrThrow()
 }
