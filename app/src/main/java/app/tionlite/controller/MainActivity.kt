@@ -150,6 +150,7 @@ private fun AppNavigationContent(
                 onSet = { id, changes -> withConnectPermission { viewModel.setDevice(id, changes) } },
                 onOpenSettings = openSettings,
                 onRefreshAll = { withConnectPermission { viewModel.refreshAll() } },
+                onReorder = viewModel::reorderDevices,
             )
         },
         settingsContent = { SettingsContent(state, viewModel) },
