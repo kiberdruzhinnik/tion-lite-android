@@ -53,14 +53,15 @@ internal fun ReorderableDeviceList(
     devices: List<DeviceDashboardState>,
     deviceOrder: List<String>,
     onReorder: (List<String>) -> Unit,
+    onDragStateChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    itemContent: @Composable (DeviceDashboardState, @Composable () -> Unit) -> Unit,
+    itemContent: @Composable (DeviceDashboardState, Boolean, @Composable () -> Unit) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val controller =
         remember(listState, coroutineScope, onReorder) {
-            DeviceOrderController(listState, coroutineScope, onReorder, deviceOrder)
+            DeviceOrderController(listState, coroutineScope, onReorder, onDragStateChanged, deviceOrder)
         }
     LaunchedEffect(deviceOrder, devices) {
         controller.synchronize(orderedDashboardDevices(devices, deviceOrder).map { it.savedDevice.bluetoothIdentifier })
@@ -75,7 +76,7 @@ internal fun ReorderableDeviceList(
     ) {
         items(orderedDevices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
             val identifier = device.savedDevice.bluetoothIdentifier
-            itemContent(device) {
+            itemContent(device, controller.draggedIdentifier == identifier) {
                 DeviceReorderHandle(
                     identifier = identifier,
                     deviceName = device.savedDevice.name,
@@ -95,11 +96,13 @@ private class DeviceOrderController(
     private val listState: androidx.compose.foundation.lazy.LazyListState,
     private val coroutineScope: CoroutineScope,
     private val onReorder: (List<String>) -> Unit,
+    private val onDragStateChanged: (Boolean) -> Unit,
     initialOrder: List<String>,
 ) {
     var identifiers by mutableStateOf(initialOrder)
         private set
-    private var draggedIdentifier by mutableStateOf<String?>(null)
+    var draggedIdentifier by mutableStateOf<String?>(null)
+        private set
     private var draggedCenter by mutableFloatStateOf(0f)
 
     fun synchronize(order: List<String>) {
@@ -116,6 +119,7 @@ private class DeviceOrderController(
 
     fun startDrag(identifier: String) {
         draggedIdentifier = identifier
+        onDragStateChanged(true)
         draggedCenter = listState.layoutInfo.visibleItemsInfo
             .firstOrNull { it.key == identifier }
             ?.let { it.offset + it.size / 2f } ?: 0f
@@ -133,6 +137,7 @@ private class DeviceOrderController(
 
     fun finishDrag() {
         draggedIdentifier = null
+        onDragStateChanged(false)
         onReorder(identifiers)
     }
 

@@ -24,6 +24,7 @@ See proposal.md for motivation and specs/device-dashboard/spec.md for the behavi
 - Expose order read/write through the local storage/repository path and pass the resolved order and reorder callback to `DevicesScreen`. Apply the stored identifiers to the current dashboard records: discard identifiers for removed mappings and append current mappings not yet present. A drag drop writes the resulting complete identifier list immediately.
 - Keep add, rename, remap, and remove operations consistent with the separate order list. Adds naturally append as unmatched identifiers; rename does not affect identifiers; remap replaces the old identifier in its slot; remove filters it out. Update order and mappings under the existing mutation lock so remap/removal cannot leave dangling order entries.
 - Add a visible, separately clickable/drag-target grip to each card header and use it as the only drag origin. Use stable Bluetooth identifiers as LazyColumn keys so card identity and in-flight UI state remain attached during movement. Keep drag recognition scoped to the grip so sliders, switches, buttons, and pull-to-refresh retain their current gestures.
+- While a grip drag is active, visually distinguish its card and disable pull-to-refresh until the gesture ends or is cancelled.
 - Implement reorder interaction with existing Compose Foundation pointer/list primitives if they support the required auto-scroll and item offset behavior; avoid a new dependency unless the current Compose APIs cannot provide a usable accessible drag interaction.
 
 ## Risks / Trade-offs
