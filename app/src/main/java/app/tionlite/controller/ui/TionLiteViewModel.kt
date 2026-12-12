@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -43,6 +44,7 @@ data class DeviceDashboardState(
 
 data class TionLiteDashboardState(
     val devices: List<DeviceDashboardState> = emptyList(),
+    val deviceOrder: List<String> = emptyList(),
     val activeBleOperation: ActiveBleOperation? = null,
     val groupOperationRunning: Boolean = false,
     val groupResult: TionLiteGroupResult? = null,
@@ -74,8 +76,12 @@ class TionLiteViewModel(
 
     init {
         viewModelScope.launch {
-            combine(savedDevices.devices, operationGate.activeOperation) { devices, operation -> devices to operation }
-                .collect { (devices, operation) ->
+            combine(
+                savedDevices.devices,
+                operationGate.activeOperation,
+                deviceMappings?.deviceOrder ?: flowOf(emptyList()),
+            ) { devices, operation, order -> Triple(devices, operation, order) }
+                .collect { (devices, operation, order) ->
                     mutableState.update { old ->
                         val previous = old.devices.associateBy { it.savedDevice.bluetoothIdentifier }
                         old.copy(
@@ -84,10 +90,17 @@ class TionLiteViewModel(
                                     previous[saved.bluetoothIdentifier]?.copy(savedDevice = saved)
                                         ?: DeviceDashboardState(saved)
                                 },
+                            deviceOrder = order,
                             activeBleOperation = operation,
                         )
                     }
                 }
+        }
+    }
+
+    val reorderDevices: (List<String>) -> Unit = { identifiers ->
+        deviceMappings?.let { mappings ->
+            viewModelScope.launch { mappings.reorderDevices(identifiers) }
         }
     }
 

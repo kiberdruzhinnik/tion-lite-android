@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -33,7 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import app.tionlite.controller.R
 import app.tionlite.controller.device.TionLiteGroupResult
 import app.tionlite.controller.protocol.TionLiteSettingChanges
+import app.tionlite.controller.protocol.TionLiteStatus
 import kotlin.math.roundToInt
 
 internal val DashboardButtonShape = RoundedCornerShape(8.dp)
@@ -244,6 +244,7 @@ fun DevicesScreen(
     onSet: (String, TionLiteSettingChanges) -> Unit,
     onOpenSettings: () -> Unit,
     onRefreshAll: () -> Unit = {},
+    onReorder: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (state.devices.isEmpty()) {
@@ -256,27 +257,28 @@ fun DevicesScreen(
         }
         return
     }
+    var deviceCardDragging by remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         PullToRefreshBox(
             isRefreshing = state.groupOperationRunning,
             onRefresh = { if (!state.groupOperationRunning) onRefreshAll() },
-            enabled = !state.groupOperationRunning,
+            enabled = !state.groupOperationRunning && !deviceCardDragging,
             modifier = Modifier.widthIn(max = 760.dp).fillMaxSize().testTag("devices-pull-refresh"),
         ) {
-            LazyColumn(
-                Modifier.fillMaxSize().testTag("devices-list"),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding =
-                    androidx.compose.foundation.layout
-                        .PaddingValues(vertical = 16.dp),
-            ) {
-                items(state.devices, key = { it.savedDevice.bluetoothIdentifier }) { device ->
-                    DeviceControlCard(
-                        device = device,
-                        onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
-                        onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
-                    )
-                }
+            ReorderableDeviceList(
+                devices = state.devices,
+                deviceOrder = state.deviceOrder,
+                onReorder = onReorder,
+                onDragStateChanged = { deviceCardDragging = it },
+                modifier = Modifier.fillMaxSize(),
+            ) { device, dragging, dragHandle ->
+                DeviceControlCard(
+                    device = device,
+                    dragging = dragging,
+                    onRefresh = { onRefresh(device.savedDevice.bluetoothIdentifier) },
+                    onSet = { onSet(device.savedDevice.bluetoothIdentifier, it) },
+                    dragHandle = dragHandle,
+                )
             }
         }
     }
@@ -285,8 +287,10 @@ fun DevicesScreen(
 @Composable
 private fun DeviceControlCard(
     device: DeviceDashboardState,
+    dragging: Boolean,
     onRefresh: () -> Unit,
     onSet: (TionLiteSettingChanges) -> Unit,
+    dragHandle: @Composable () -> Unit,
 ) {
     val status = device.confirmedStatus
     val enabled = device.action == DeviceAction.IDLE
@@ -298,51 +302,72 @@ private fun DeviceControlCard(
             device.freshness in setOf(DeviceFreshness.LOADING, DeviceFreshness.UNAVAILABLE) ||
             status == null
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("device-${device.savedDevice.bluetoothIdentifier}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("device-${device.savedDevice.bluetoothIdentifier}")
+            .draggingStateSemantics(dragging),
+        colors = deviceCardColors(dragging),
+        elevation = deviceCardElevation(dragging),
+        border = deviceCardBorder(dragging),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            DashboardCardHeader(
-                title = device.savedDevice.name,
-                refreshing = device.action == DeviceAction.REFRESHING,
-                enabled = enabled,
-                onRefresh = onRefresh,
-                refreshButtonTag = "refresh-${device.savedDevice.bluetoothIdentifier}",
-            )
-            HorizontalRule()
-            TemperatureControl(cardTemperature, enabled && status != null) {
-                onSet(TionLiteSettingChanges(targetSupplyAirTemperatureC = it))
-            }
-            Spacer(Modifier.height(8.dp))
-            FanSpeedControl(fanSpeed, enabled && status != null) { onSet(TionLiteSettingChanges(fanSpeed = it)) }
-            HorizontalRule()
-            ControlSwitches(
-                heater = status?.heaterEnabled ?: false,
-                power = status?.power,
-                enabled = enabled && status != null,
-                onHeaterChange = { onSet(TionLiteSettingChanges(heaterEnabled = it)) },
-                onPowerChange = { onSet(TionLiteSettingChanges(power = it)) },
-                modifier = Modifier.testTag("device-controls-footer-${device.savedDevice.bluetoothIdentifier}"),
-            )
-            if (hasFeedback) HorizontalRule()
-            Column(Modifier.testTag("device-feedback-${device.savedDevice.bluetoothIdentifier}")) {
-                OperationFeedback(device.action, device.errorMessage)
-                when {
-                    device.freshness == DeviceFreshness.LOADING -> {
-                        Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
-                    }
+        DeviceControlCardContent(device, status, enabled, cardTemperature, fanSpeed, hasFeedback, onRefresh, onSet, dragHandle)
+    }
+}
 
-                    device.freshness == DeviceFreshness.UNAVAILABLE -> {
-                        Text(
-                            "Device unavailable. Refresh to try again.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+@Composable
+private fun DeviceControlCardContent(
+    device: DeviceDashboardState,
+    status: TionLiteStatus?,
+    enabled: Boolean,
+    cardTemperature: Int?,
+    fanSpeed: Int?,
+    hasFeedback: Boolean,
+    onRefresh: () -> Unit,
+    onSet: (TionLiteSettingChanges) -> Unit,
+    dragHandle: @Composable () -> Unit,
+) {
+    Column(Modifier.padding(20.dp)) {
+        DashboardCardHeader(
+            title = device.savedDevice.name,
+            refreshing = device.action == DeviceAction.REFRESHING,
+            enabled = enabled,
+            onRefresh = onRefresh,
+            refreshButtonTag = "refresh-${device.savedDevice.bluetoothIdentifier}",
+            leadingContent = dragHandle,
+        )
+        HorizontalRule()
+        TemperatureControl(cardTemperature, enabled && status != null) {
+            onSet(TionLiteSettingChanges(targetSupplyAirTemperatureC = it))
+        }
+        Spacer(Modifier.height(8.dp))
+        FanSpeedControl(fanSpeed, enabled && status != null) { onSet(TionLiteSettingChanges(fanSpeed = it)) }
+        HorizontalRule()
+        ControlSwitches(
+            heater = status?.heaterEnabled ?: false,
+            power = status?.power,
+            enabled = enabled && status != null,
+            onHeaterChange = { onSet(TionLiteSettingChanges(heaterEnabled = it)) },
+            onPowerChange = { onSet(TionLiteSettingChanges(power = it)) },
+            modifier = Modifier.testTag("device-controls-footer-${device.savedDevice.bluetoothIdentifier}"),
+        )
+        if (hasFeedback) HorizontalRule()
+        Column(Modifier.testTag("device-feedback-${device.savedDevice.bluetoothIdentifier}")) {
+            OperationFeedback(device.action, device.errorMessage)
+            when {
+                device.freshness == DeviceFreshness.LOADING -> {
+                    Text("Reading device status…", style = MaterialTheme.typography.bodySmall)
+                }
 
-                    status == null -> {
-                        Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
-                    }
+                device.freshness == DeviceFreshness.UNAVAILABLE -> {
+                    Text(
+                        "Device unavailable. Refresh to try again.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
+                status == null -> {
+                    Text("Status not yet available", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -356,9 +381,10 @@ private fun DashboardCardHeader(
     enabled: Boolean,
     onRefresh: () -> Unit,
     refreshButtonTag: String,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RoomTitle(title, Modifier.weight(1f))
+        RoomTitle(title, Modifier.weight(1f), leadingContent)
         DashboardRefreshButton(
             refreshing = refreshing,
             enabled = enabled,

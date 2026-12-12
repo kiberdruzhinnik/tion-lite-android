@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
@@ -93,6 +94,45 @@ class DashboardRefreshScreenTest {
         compose.runOnIdle { assertTrue("Devices pull should refresh all devices", refreshCount == 1) }
         compose.onNodeWithTag("refresh-${device.bluetoothIdentifier}").performClick()
         compose.runOnIdle { assertTrue(refreshedIdentifier == device.bluetoothIdentifier) }
+    }
+
+    @Test
+    fun draggingDeviceCardDoesNotRefreshAndPullRefreshWorksAfterward() {
+        val first = SavedTionLiteDevice("Kitchen", "AA:BB:CC:DD:EE:71")
+        val second = SavedTionLiteDevice("Bedroom", "AA:BB:CC:DD:EE:72")
+        val deviceOrder = mutableStateOf(listOf(first.bluetoothIdentifier, second.bluetoothIdentifier))
+        var refreshCount = 0
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state =
+                        TionLiteDashboardState(
+                            devices = listOf(DeviceDashboardState(first), DeviceDashboardState(second)),
+                            deviceOrder = deviceOrder.value,
+                        ),
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                    onRefreshAll = { refreshCount++ },
+                    onReorder = { deviceOrder.value = it },
+                )
+            }
+        }
+
+        val firstCard = compose.onNodeWithTag("device-${first.bluetoothIdentifier}").fetchSemanticsNode().boundsInRoot
+        val secondCard = compose.onNodeWithTag("device-${second.bluetoothIdentifier}").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("reorder-${first.bluetoothIdentifier}").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, secondCard.center.y - firstCard.center.y))
+            up()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(second.bluetoothIdentifier, first.bluetoothIdentifier), deviceOrder.value)
+            assertEquals("A reorder gesture must not trigger refresh", 0, refreshCount)
+        }
+
+        compose.onNodeWithTag("devices-pull-refresh").performTouchInput { swipeDown() }
+        compose.runOnIdle { assertEquals("Pull-to-refresh should be available after dropping", 1, refreshCount) }
     }
 
     @Test

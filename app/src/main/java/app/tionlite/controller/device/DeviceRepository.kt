@@ -1,6 +1,7 @@
 package app.tionlite.controller.device
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,6 +15,10 @@ interface SavedDeviceSource {
 }
 
 interface DeviceMappingOperations : SavedDeviceSource {
+    val deviceOrder: Flow<List<String>>
+
+    suspend fun reorderDevices(identifiers: List<String>)
+
     suspend fun add(
         name: String,
         bluetoothIdentifier: String,
@@ -39,6 +44,20 @@ class DeviceRepository(
 ) : DeviceMappingOperations {
     private val mutationMutex = Mutex()
     override val devices = storage.devices
+    override val deviceOrder: Flow<List<String>> =
+        combine(storage.devices, storage.deviceOrder) { saved, preferred ->
+            resolveOrder(saved, preferred)
+        }
+
+    override suspend fun reorderDevices(identifiers: List<String>) {
+        mutationMutex.withLock {
+            val current = storage.devices.first().map { it.bluetoothIdentifier }
+            require(identifiers.size == current.size && identifiers.toSet() == current.toSet()) {
+                "Device order must contain every saved identifier exactly once"
+            }
+            storage.replaceDeviceOrder(identifiers)
+        }
+    }
 
     override suspend fun add(
         name: String,
@@ -85,7 +104,9 @@ class DeviceRepository(
             verifyCommunication(newId)
 
             val remapped = existing[index].copy(bluetoothIdentifier = newId)
-            storage.replace(existing.toMutableList().also { it[index] = remapped })
+            storage.replace(existing.toMutableList().also { it[index] = remapped }) { order ->
+                order?.map { if (it == oldId) newId else it }
+            }
             remapped
         }
 
@@ -97,7 +118,9 @@ class DeviceRepository(
                 throw DeviceMappingException("No saved device uses identifier $id")
             }
             // This removes only local DataStore data; it does not call Android's bond management APIs.
-            storage.replace(existing.filterNot { it.bluetoothIdentifier == id })
+            storage.replace(existing.filterNot { it.bluetoothIdentifier == id }) { order ->
+                order?.filterNot { it == id }
+            }
         }
 
     private suspend fun verifyCommunication(identifier: String) {
@@ -125,4 +148,14 @@ class DeviceRepository(
         identifier.trim().uppercase().also {
             if (it.isEmpty()) throw DeviceMappingException("Bluetooth identifier cannot be empty")
         }
+
+    private fun resolveOrder(
+        saved: List<SavedTionLiteDevice>,
+        preferred: List<String>?,
+    ): List<String> {
+        val identifiers = saved.map { it.bluetoothIdentifier }
+        val current = identifiers.toSet()
+        val retained = preferred.orEmpty().filter { it in current }.distinct()
+        return retained + identifiers.filterNot { it in retained }
+    }
 }

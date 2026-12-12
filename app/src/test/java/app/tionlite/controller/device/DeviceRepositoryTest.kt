@@ -40,6 +40,63 @@ class DeviceRepositoryTest {
         }
 
     @Test
+    fun deviceOrderFallsBackToMappingOrderAndPersistsAcrossDatastoreReopen() =
+        runTest {
+            val file = Files.createTempDirectory("tion-device-order-store").resolve("devices.preferences_pb").toFile()
+            val scope1 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val first = DeviceRepository(DeviceStorage(newStore(file, scope1))) { true }
+            first.add("Kitchen", "aa:bb:cc:dd:ee:01")
+            first.add("Bedroom", "aa:bb:cc:dd:ee:02")
+            assertEquals(listOf("AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"), first.deviceOrder.first())
+            first.reorderDevices(listOf("AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:01"))
+            scope1.cancel()
+
+            val scope2 = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val reopened = DeviceRepository(DeviceStorage(newStore(file, scope2))) { true }
+                assertEquals(listOf("AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:01"), reopened.deviceOrder.first())
+                assertEquals(
+                    listOf("AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"),
+                    reopened.devices.first().map { it.bluetoothIdentifier },
+                )
+            } finally {
+                scope2.cancel()
+                file.parentFile?.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun mappingMutationsKeepPresentationOrderConsistentWithoutChangingMappingOrder() =
+        runTest {
+            val repository = DeviceRepository(DeviceStorage(newStoreInTestScope(backgroundScope))) { true }
+            repository.add("Kitchen", "aa:bb:cc:dd:ee:01")
+            repository.add("Bedroom", "aa:bb:cc:dd:ee:02")
+            repository.reorderDevices(listOf("AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:01"))
+
+            repository.add("Office", "aa:bb:cc:dd:ee:03")
+            repository.rename("aa:bb:cc:dd:ee:02", "Guest room")
+            assertEquals(
+                listOf("AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:03"),
+                repository.deviceOrder.first(),
+            )
+
+            repository.remap("aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:04")
+            assertEquals(
+                listOf("AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:04", "AA:BB:CC:DD:EE:03"),
+                repository.deviceOrder.first(),
+            )
+            repository.remove("aa:bb:cc:dd:ee:02")
+            assertEquals(
+                listOf("AA:BB:CC:DD:EE:04", "AA:BB:CC:DD:EE:03"),
+                repository.deviceOrder.first(),
+            )
+            assertEquals(
+                listOf("AA:BB:CC:DD:EE:04", "AA:BB:CC:DD:EE:03"),
+                repository.devices.first().map { it.bluetoothIdentifier },
+            )
+        }
+
+    @Test
     fun rejectsDuplicateIdentifierAndRequiresProbeBeforeAdding() =
         runTest {
             val store = newStoreInTestScope(backgroundScope)

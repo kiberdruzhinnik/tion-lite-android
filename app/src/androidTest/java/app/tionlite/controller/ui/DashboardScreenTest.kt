@@ -8,8 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -62,6 +64,73 @@ class DashboardScreenTest {
         compose.runOnIdle { darkTheme.value = true }
         compose.waitForIdle()
         assertNotEquals(light, lightBackground.value)
+    }
+
+    @Test
+    fun deviceOrderCanBeChangedThroughAccessibleGripAction() {
+        val first = SavedTionLiteDevice("Kitchen", "AA:BB:CC:DD:EE:41")
+        val second = SavedTionLiteDevice("Bedroom", "AA:BB:CC:DD:EE:42")
+        val storedOrder = mutableStateOf(listOf(first.bluetoothIdentifier, second.bluetoothIdentifier))
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state =
+                        TionLiteDashboardState(
+                            devices = listOf(DeviceDashboardState(first), DeviceDashboardState(second)),
+                            deviceOrder = storedOrder.value,
+                        ),
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                    onReorder = { storedOrder.value = it },
+                )
+            }
+        }
+
+        val moveDown =
+            compose
+                .onNodeWithTag("reorder-${first.bluetoothIdentifier}")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .first { it.label == "Move down" }
+        compose.runOnIdle { moveDown.action() }
+
+        assertEquals(listOf(second.bluetoothIdentifier, first.bluetoothIdentifier), storedOrder.value)
+    }
+
+    @Test
+    fun deviceCardsCanBeReorderedByDraggingTheGrip() {
+        val first = SavedTionLiteDevice("Kitchen", "AA:BB:CC:DD:EE:43")
+        val second = SavedTionLiteDevice("Bedroom", "AA:BB:CC:DD:EE:44")
+        val storedOrder = mutableStateOf(listOf(first.bluetoothIdentifier, second.bluetoothIdentifier))
+        compose.setContent {
+            TionLiteTheme {
+                DevicesScreen(
+                    state =
+                        TionLiteDashboardState(
+                            devices = listOf(DeviceDashboardState(first), DeviceDashboardState(second)),
+                            deviceOrder = storedOrder.value,
+                        ),
+                    onRefresh = {},
+                    onSet = { _, _ -> },
+                    onOpenSettings = {},
+                    onReorder = { storedOrder.value = it },
+                )
+            }
+        }
+
+        val firstCard = compose.onNodeWithTag("device-${first.bluetoothIdentifier}").fetchSemanticsNode().boundsInRoot
+        val secondCard = compose.onNodeWithTag("device-${second.bluetoothIdentifier}").fetchSemanticsNode().boundsInRoot
+        val handleTag = compose.onNodeWithTag("reorder-${first.bluetoothIdentifier}")
+        val dragDistance = (secondCard.top + secondCard.height / 2f) - (firstCard.top + firstCard.height / 2f)
+        handleTag.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, dragDistance))
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf(second.bluetoothIdentifier, first.bluetoothIdentifier), storedOrder.value)
     }
 
     @Test

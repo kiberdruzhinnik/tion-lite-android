@@ -184,18 +184,23 @@ internal fun FanSpeedControl(
 internal fun RoomTitle(
     title: String,
     modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(app.tionlite.controller.R.drawable.ic_airflow),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(24.dp),
-            )
+            if (leadingContent != null) {
+                leadingContent()
+            } else {
+                Icon(
+                    painter = painterResource(app.tionlite.controller.R.drawable.ic_airflow),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
         Text(
             title,
