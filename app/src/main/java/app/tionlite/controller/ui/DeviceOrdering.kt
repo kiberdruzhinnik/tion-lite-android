@@ -1,6 +1,6 @@
 package app.tionlite.controller.ui
 
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -212,7 +212,7 @@ private fun DeviceReorderHandle(
                             },
                         )
                 }.pointerInput(identifier) {
-                    detectDragGesturesAfterLongPress(
+                    detectDragGestures(
                         onDragStart = { onDragStart() },
                         onDragEnd = onDragEnd,
                         onDragCancel = onDragEnd,

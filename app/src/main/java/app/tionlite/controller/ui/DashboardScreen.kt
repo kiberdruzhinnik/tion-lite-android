@@ -355,8 +355,7 @@ private fun DashboardCardHeader(
     leadingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        leadingContent?.invoke()
-        RoomTitle(title, Modifier.weight(1f))
+        RoomTitle(title, Modifier.weight(1f), leadingContent)
         DashboardRefreshButton(
             refreshing = refreshing,
             enabled = enabled,
