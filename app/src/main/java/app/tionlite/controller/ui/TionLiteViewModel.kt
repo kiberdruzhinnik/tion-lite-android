@@ -98,10 +98,9 @@ class TionLiteViewModel(
         }
     }
 
-    fun reorderDevices(identifiers: List<String>) {
-        val mappings = deviceMappings ?: return
-        viewModelScope.launch {
-            mappings.reorderDevices(identifiers)
+    val reorderDevices: (List<String>) -> Unit = { identifiers ->
+        deviceMappings?.let { mappings ->
+            viewModelScope.launch { mappings.reorderDevices(identifiers) }
         }
     }
 
